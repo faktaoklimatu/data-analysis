@@ -152,6 +152,13 @@ komp <- read_csv(file.path(OUT_DIR, "11_kompenzace_nastroje.csv"), show_col_type
             # poslední rok 2032: naše pravidla na 25 % plné výše
             vyrovnano_2032_pct = zaokr(vyrovnano_zranit * ifelse(pravidlo %in% names(LET_PLNE), 0.25, 1))) |>
   arrange(match(pravidlo, names(PRAVIDLA)))
+# náš návrh: od roku 2029 platba domácnostem s důchodcem snížená o valorizaci (11_prubeh_platby.csv, 30. 11. 2026);
+# vyrovnání za období a v roce 2032 počítá platbu i valorizaci
+prub <- read_csv(file.path(OUT_DIR, "11_prubeh_platby.csv"), show_col_types = FALSE)
+komp <- komp |> mutate(
+  naklad_obdobi_mld = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(sum(prub$naklad_mld), 1), naklad_obdobi_mld),
+  vyrovnano_obdobi_pct = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(mean(prub$vyrovnano_zranit_pct)), vyrovnano_obdobi_pct),
+  vyrovnano_2032_pct = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(prub$vyrovnano_zranit_pct[prub$rok == 2032]), vyrovnano_2032_pct))
 print(komp); write_csv(komp, file.path(web, "kompenzace.csv"))
 
 # ---------------------------------------------------------------------------------------------
@@ -340,6 +347,9 @@ rd_uhli_zr <- read_csv(file.path(OUT_DIR, "09_silc_archetypy.csv"), show_col_typ
   filter(archetyp == "RD uhlí") |> pull(zranitelne_tis)
 cilena <- read_csv(file.path(OUT_DIR, "11_kompenzace_nastroje.csv"), show_col_types = FALSE) |>
   filter(scenar == "A", pravidlo == "pal_vlastni_teplo") |> pull(naklad_mld)
+# platba po letech 2028–2032 s odečtem valorizace u domácností s důchodcem (11_prubeh_platby.csv)
+plat_rok <- read_csv(file.path(OUT_DIR, "11_prubeh_platby.csv"), show_col_types = FALSE) |> arrange(rok) |> pull(naklad_mld)
+stopifnot(length(plat_rok) == 5)
 vymena <- rd_uhli_zr * 1e3 * VYMENA_KC / VYMENA_LET / 1e9
 skf <- SKF_MLD / SKF_LET
 pruvodci <- PRUVODCI * PRUVODCE_KC / 1e9
@@ -355,7 +365,7 @@ financovani <- tribble(
   "obdobi", "fond",     "celkem",     SKF_MLD,                   NA,
   "obdobi", "fond",     "prime",      SKF_MLD * SKF_PRIME,       NA,
   "obdobi", "fond",     "investice",  SKF_MLD * (1 - SKF_PRIME), NA,
-  "obdobi", "pomoc",    "cilena",     cilena * sum(PRUBEH),      NA,   # s postupným poklesem (B8, 25. 11. 2026), stejně jako „platba celkem“
+  "obdobi", "pomoc",    "cilena",     sum(plat_rok),      NA,   # s postupným poklesem (B8, 25. 11. 2026), stejně jako „platba celkem“
   "obdobi", "pomoc",    "vymena",     vymena[1] * VYMENA_LET,    vymena[2] * VYMENA_LET,
   "obdobi", "pomoc",    "pruvodci",   pruvodci * VYMENA_LET,     NA,
   # návrh Sociálního klimatického plánu MŽP podle PwC pro MŽP (říjen 2025, s. 2): fond 52,0 mld. Kč (jejich kurz), bez přímých plateb;
@@ -364,16 +374,16 @@ financovani <- tribble(
   "obdobi", "skp_mzp",  "doprava",    SKF_MLD * 10.0 / 52.0,     NA,
   "obdobi", "skp_mzp",  "technicka",  SKF_MLD * 1.2 / 52.0,      NA,
   # náš návrh: plán rozšířený o přímé platby (investice jako MŽP), navýšení platí stát z výnosů z povolenek
-  "obdobi", "platba",   "celkem",     cilena * sum(PRUBEH),      NA,
-  "obdobi", "plan",     "celkem",     SKF_MLD + cilena * sum(PRUBEH), NA,
+  "obdobi", "platba",   "celkem",     sum(plat_rok),      NA,
+  "obdobi", "plan",     "celkem",     SKF_MLD + sum(plat_rok), NA,
   "obdobi", "plan",     "eu",         SKF_MLD * 0.75,            NA,
-  "obdobi", "plan",     "stat",       SKF_MLD * 0.25 + cilena * sum(PRUBEH), NA,
-  "obdobi", "plan",     "podil_prime_pct", 100 * cilena * sum(PRUBEH) / (SKF_MLD + cilena * sum(PRUBEH)), NA,
-  "2028",   "platba",   "rok",        cilena * PRUBEH[1],        NA,
-  "2029",   "platba",   "rok",        cilena * PRUBEH[2],        NA,
-  "2030",   "platba",   "rok",        cilena * PRUBEH[3],        NA,
-  "2031",   "platba",   "rok",        cilena * PRUBEH[4],        NA,
-  "2032",   "platba",   "rok",        cilena * PRUBEH[5],        NA) |>
+  "obdobi", "plan",     "stat",       SKF_MLD * 0.25 + sum(plat_rok), NA,
+  "obdobi", "plan",     "podil_prime_pct", 100 * sum(plat_rok) / (SKF_MLD + sum(plat_rok)), NA,
+  "2028",   "platba",   "rok",        plat_rok[1],        NA,
+  "2029",   "platba",   "rok",        plat_rok[2],        NA,
+  "2030",   "platba",   "rok",        plat_rok[3],        NA,
+  "2031",   "platba",   "rok",        plat_rok[4],        NA,
+  "2032",   "platba",   "rok",        plat_rok[5],        NA) |>
   mutate(across(c(mld, mld_max), ~ zaokr(.x, 2)))
 stopifnot(length(cilena) == 1, length(rd_uhli_zr) == 1)
 print(financovani); write_csv(financovani, file.path(web, "financovani.csv"))
@@ -435,12 +445,12 @@ celkem <- sum(platby)
 cat("B2: strop ETS2 2028–2032", round(sum(strop) / 1e6), "mil. povolenek (", paste(round(strop / 1e6), collapse = ", "),
     ") | výnos EU", round(vynos_eu), "mld. Kč | do fondu (CZ podíl)", round(do_fondu), "| rozpočet ČR", round(rozpocet),
     "| platby odběratelů", round(celkem), "| rozdíl nad stropem", round(nad_strop), "(platby z emisí", round(celkem_emise), ")\n")
-plan_stat <- SKF_MLD * 0.25 + cilena * sum(PRUBEH)
+plan_stat <- SKF_MLD * 0.25 + sum(plat_rok)
 # citlivost: tempo podle projekcí ČHMÚ (WEM)
 pl_wem <- setNames(em$kt * 1e3 * KC_T / 1e9 * sapply(em$sektor, function(k) faktor(p$EM_TREND_WEM[[TREND_SEKTOR[[k]]]])), em$sektor)
 cat("Citlivost WEM: platby", round(sum(pl_wem)), "mld. Kč vs. hlavní", round(sum(pl)), "\n")
 # přímé platby a investice plánu se platí z fondu a ze státního rozpočtu poměrně (plán je jeden celek)
-inv <- SKF_MLD; pp <- cilena * sum(PRUBEH); podil_eu <- fond_eu / (inv + pp)
+inv <- SKF_MLD; pp <- sum(plat_rok); podil_eu <- fond_eu / (inv + pp)
 tok <- tribble(
   ~zdroj,                         ~cil,                         ~mld,
   "Vytápění domácností",          "Povolenky ETS2",             platby[["domacnosti_vytapeni"]],

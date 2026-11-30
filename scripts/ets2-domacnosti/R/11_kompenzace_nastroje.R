@@ -47,7 +47,8 @@ OUT_DIR <- if (exists("OUT_DIR")) OUT_DIR else "output"
 # dávky na bydlení ze SILC (ročně, Kč)
 dav <- cti_silc_h(SILC_ROK) %>%
   transmute(DOMAC_ID = num(DOMAC_ID), pbydl = coalesce(num(PBYDL), 0), hmn = coalesce(num(HM_NOUZE), 0),
-            n_ea = coalesce(num(EA), 0), n_duch = coalesce(num(PRDUCH), 0) + coalesce(num(NPDUCH), 0))
+            n_ea = coalesce(num(EA), 0), n_duch = coalesce(num(PRDUCH), 0) + coalesce(num(NPDUCH), 0),
+            duch_rok = coalesce(num(DUCH_C), 0))   # důchody domácnosti celkem, Kč/rok (rok před šetřením)
 x <- s %>% left_join(dav, by = "DOMAC_ID") %>%
   mutate(davka_bydleni = (pbydl > 0) | (hmn > 0))
 
@@ -181,4 +182,32 @@ param <- bind_rows(
            zatez <- 100 * sum(pop$A_vytapeni[zd] * wz[zd]) / sum(pop$prijem_rok[zd] * wz[zd])
            c(infl, zatez, 100 * infl / zatez) })) |>
   mutate(hodnota = round(hodnota, 2))
+# --- Průběh platby 2028–2032 s odečtem valorizace důchodů (30. 11. 2026) ---
+# ETS2 zvýší ceny asi o ets2_naklad_pct_prijmu_vsech (scénář A); o tolik se od ledna 2029 zvýší důchody. Domácnostem
+# s důchodcem se proto od roku 2029 platba snižuje o tuto valorizaci (z jejich skutečných důchodů, převedených na úroveň 2028).
+# Do vyrovnání zdražení se valorizace započítává (dostávají ji všechny domácnosti s důchodem).
+PRUBEH_P <- c(`2028` = 1, `2029` = 1, `2030` = 0.75, `2031` = 0.5, `2032` = 0.25)
+infl_A <- sum(pop$A_celkem * wz) / sum(pop$prijem_rok * wz)
+val <- infl_A * pop$duch_rok * UPRATE_PRIJ                     # Kč/rok
+skup_p <- ifelse(pop$teplo_v_ets2, "teplo", ifelse(pop$archetyp %in% c("RD uhlí", "RD plyn", "byt plyn"), pop$archetyp, NA))
+nas_p <- taper * ifelse(is.na(skup_p), 0, CASTKY$A[ifelse(is.na(skup_p), "teplo", skup_p)] * 12)
+dop <- pop$A_vytapeni; zz <- pop$zranitelne; uhl <- zz & pop$archetyp == "RD uhlí"
+prub <- bind_rows(lapply(names(PRUBEH_P), function(r) {
+  od <- as.numeric(r) >= 2029
+  pl <- pmax(0, PRUBEH_P[[r]] * nas_p - val * od)
+  komp <- pl + val * od
+  tibble(rok = as.integer(r), naklad_mld = sum(pl * wz) / 1e9, naklad_bez_odectu_mld = sum(PRUBEH_P[[r]] * nas_p * wz) / 1e9,
+         vyrovnano_zranit_pct = 100 * sum((pmin(komp, dop) * wz)[zz]) / sum((dop * wz)[zz]),
+         vyrovnano_rd_uhli_pct = 100 * sum((pmin(komp, dop) * wz)[uhl]) / sum((dop * wz)[uhl]))
+}))
+k_d <- nas_p > 0 & pop$n_duch > 0
+cat("\nPrůběh platby s odečtem valorizace:\n"); print(prub |> mutate(across(where(is.numeric), ~ round(.x, 2))))
+param <- bind_rows(param,
+  tibble(ukazatel = c("valorizace_prum_kc_mesic_opravneni_s_duchodcem", "opravneni_s_duchodcem_tis",
+                      paste0("naklad_", prub$rok, "_mld"), "naklad_2028_2032_mld", "naklad_2028_2032_bez_odectu_mld",
+                      paste0("vyrovnano_zranit_", prub$rok, "_pct"), "vyrovnano_zranit_prumer_2028_2032_pct"),
+         hodnota = c(sum((val * wz)[k_d]) / sum(wz[k_d]) / 12, sum(wz[k_d]) / 1000,
+                     prub$naklad_mld, sum(prub$naklad_mld), sum(prub$naklad_bez_odectu_mld),
+                     prub$vyrovnano_zranit_pct, mean(prub$vyrovnano_zranit_pct))) |> mutate(hodnota = round(hodnota, 2)))
+write_csv(prub, file.path(OUT_DIR, "11_prubeh_platby.csv"))
 write_csv(param, file.path(OUT_DIR, "11_kompenzace_parametry.csv")); print(param, n = 40)
