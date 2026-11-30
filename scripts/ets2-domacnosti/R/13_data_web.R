@@ -195,8 +195,11 @@ ets1 <- read_csv(file.path(OUT_DIR, "09_silc_teplo_ets1.csv"), show_col_types = 
             domacnosti_tis = zaokr(domacnosti_teplo_ets1_tis), zranitelne_tis = NA_real_, podil_zranitelnych_pct = NA_real_)
 # pořadí v grafu: od největší skupiny po nejmenší, „Jiné“ na konci
 # od B3 (25. 11. 2026) jsou byty na teple z ETS1 samostatný archetyp v 09 (i se zranitelnými kvůli plynu) -> ets1 se nepřidává
+# souhrn „ostatní“ (30. 11. 2026): podskupiny pod N_MIN se nezveřejňují, celek „ostatní“ ano (n je velké);
+# graf ho použije pro sloučenou skupinu „Ostatní“, aby součet zranitelných seděl s celkem
+souhrn_ost <- skup |> filter(archetyp == "ostatní") |> mutate(archetyp = "ostatní (souhrn)", popisek = "Ostatní celkem", domacnosti_tis = NA_real_, podil_zranitelnych_pct = NA_real_)
 skup <- bind_rows(skup |> filter(archetyp != "ostatní"), ost) |>
-  arrange(popisek == "Ostatní", desc(domacnosti_tis))
+  arrange(popisek == "Ostatní", desc(domacnosti_tis)) |> bind_rows(souhrn_ost)
 cat("Domácností v grafu celkem:", sum(skup$domacnosti_tis), "tis.\n")
 print(skup); write_csv(skup, file.path(web, "skupiny.csv"))
 # ---------------------------------------------------------------------------------------------
