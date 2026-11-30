@@ -347,9 +347,10 @@ if (Sys.getenv("ETS2_KALIBRACE", "1") == "1") {
   plyn_cil <- mean(bal("G3000", KAL_ROKY_PLYN) * ((1 - PODIL_PLYNU_NA_TEPLOTE) + PODIL_PLYNU_NA_TEPLOTE * HDD_2028 / hdd_p))
   uhli_cil <- mean(bal("C0000X0350-0370", KAL_ROKY) * HDD_2028 / hdd_r)
   K_PLYN <- plyn_cil / plyn_pj; K_UHLI <- uhli_cil / uhli_pj
-  # Plyn: SILC zaznamenává měsíční ZÁLOHU (pokyny tazatelům SILC 2024, B2 bod 7), po krizi nadsazenou -> škáluje se množství
-  # i z něj odvozený výdaj (vydaje_plyn se počítá z plyn_kwh níže). Uhlí: SILC se ptá na skutečné roční výdaje -> výdaje
-  # zůstávají, škáluje se jen množství pro emise (chyba je spíš v převodu cenou, viz C2).
+  # Plyn (oprava 30. 11. 2026): zálohy v SILC odpovídají skutečným platbám podle SRÚ (2019–2023 poměr 0,97–1,01, SRÚ odečítá
+  # přeplatky), výdaje tedy nadsazené nejsou. Nesoulad s bilancí vzniká v převodu Kč -> kWh cenou Eurostatu. Proto se škáluje
+  # jen množství pro emise, výdaj zůstává ze SILC (stejně jako u uhlí). Dřívější varianta (škálovat i výdaj): ETS2_KAL_VYDAJE_PLYN=1.
+  s$plyn_kwh_vydaj <- s$plyn_kwh * (if (Sys.getenv("ETS2_KAL_VYDAJE_PLYN") == "1") K_PLYN else 1)
   s$plyn_kwh <- s$plyn_kwh * K_PLYN; s$co2_plyn <- s$co2_plyn * K_PLYN; s$co2_paliva <- s$co2_paliva * K_UHLI
   kal <- tibble(ukazatel = c("roky_bilance_uhli", "hdd_trend_2028", paste0("hdd_", KAL_ROKY), "plyn_mikrosimulace_pj", "plyn_cil_pj",
                              "uhli_mikrosimulace_pj", "uhli_cil_pj", "faktor_plyn", "faktor_uhli"),
@@ -434,8 +435,9 @@ s$f_teplo_ets2 <- ifelse(s$archetyp == TEPLO, as.numeric(s$ut_ets2), 0) # pro 11
 
 # výdaje na energie v cenách 2028 (stejný rok jako povolenka a příjmy)
 cena_plyn_2026 <- function(kwh) ifelse(kwh <= 0, 0, plyn_2026[pasmo(kwh)])
+if (is.null(s$plyn_kwh_vydaj)) s$plyn_kwh_vydaj <- s$plyn_kwh   # bez kalibrace C1
 s <- s %>% mutate(
-  vydaje_plyn   = plyn_kwh * cena_plyn_2026(plyn_kwh) * p$CENY_2026_NA_2028,
+  vydaje_plyn   = plyn_kwh_vydaj * cena_plyn_2026(plyn_kwh_vydaj) * p$CENY_2026_NA_2028,
   vydaje_paliva = kc_paliva * IDX_TUHA[["2025"]] / IDX_TUHA[[r]] * p$CENY_2026_NA_2028,
   vydaje_teplo  = kc_ut * IDX_TEPLO[["2025"]] / IDX_TEPLO[[r]] * p$CENY_2026_NA_2028,
   vydaje_elektrina = kc_elektr * IDX_EL * p$CENY_2026_NA_2028,
