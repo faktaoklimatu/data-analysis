@@ -136,6 +136,11 @@ vyhodnot <- function(sc) {
            podil_k_zranit = round(100 * sum((pl * wt)[z]) / sum(pl * wt), 1),
            pokryti_zranit = round(100 * sum(wt[z & pl > 0]) / sum(wt[z]), 1),
            vyrovnano_zranit = round(100 * sum((pmin(pl, dopad) * wt)[z]) / sum((dopad * wt)[z]), 1),
+           # hlavní ukazatel (30. 11. 2026): kolik zranitelných i po platbě nese čistou zátěž ETS2 (vytápění) aspoň 1 % příjmu
+           zatez1_tis = round(sum(wt[z & (dopad - pl) >= 0.01 * pop$prijem_rok]) / 1000, 1),
+           # doplňkový: průměrná platba / průměrné zdražení vytápění zranitelných (bez stropu)
+           pokryti_prum_pct = round(100 * sum((pl * wt)[z]) / sum((dopad * wt)[z]), 1),
+           pokryti_prum_rd_uhli_pct = round(100 * sum((pl * wt)[z & pop$archetyp == "RD uhlí"]) / sum((dopad * wt)[z & pop$archetyp == "RD uhlí"]), 1),
            plne_vyrovnani = round(100 * sum(wt[z & pl >= dopad]) / sum(wt[z]), 1),
            vyrovnano_RD_tuha = round(100 * sum((pmin(pl, dopad) * wt)[z & pop$archetyp == "RD uhlí"]) / sum((dopad * wt)[z & pop$archetyp == "RD uhlí"]), 1),
            vyrovnano_RD_plyn = round(100 * sum((pmin(pl, dopad) * wt)[z & pop$archetyp == "RD plyn"]) / sum((dopad * wt)[z & pop$archetyp == "RD plyn"]), 1),
@@ -198,7 +203,9 @@ prub <- bind_rows(lapply(names(PRUBEH_P), function(r) {
   komp <- pl + val * od
   tibble(rok = as.integer(r), naklad_mld = sum(pl * wz) / 1e9, naklad_bez_odectu_mld = sum(PRUBEH_P[[r]] * nas_p * wz) / 1e9,
          vyrovnano_zranit_pct = 100 * sum((pmin(komp, dop) * wz)[zz]) / sum((dop * wz)[zz]),
-         vyrovnano_rd_uhli_pct = 100 * sum((pmin(komp, dop) * wz)[uhl]) / sum((dop * wz)[uhl]))
+         vyrovnano_rd_uhli_pct = 100 * sum((pmin(komp, dop) * wz)[uhl]) / sum((dop * wz)[uhl]),
+         zatez1_tis = sum(wz[zz & (dop - komp) >= 0.01 * pop$prijem_rok]) / 1000,
+         pokryti_prum_pct = 100 * sum((komp * wz)[zz]) / sum((dop * wz)[zz]))
 }))
 k_d <- nas_p > 0 & pop$n_duch > 0
 cat("\nPrůběh platby s odečtem valorizace:\n"); print(prub |> mutate(across(where(is.numeric), ~ round(.x, 2))))

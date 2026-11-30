@@ -150,7 +150,10 @@ komp <- read_csv(file.path(OUT_DIR, "11_kompenzace_nastroje.csv"), show_col_type
             # průměr za 2028–2032 (stejné zdražení každý rok; naše pravidla v čase klesají)
             vyrovnano_obdobi_pct = zaokr(vyrovnano_zranit * ifelse(pravidlo %in% names(LET_PLNE), LET_PLNE[pravidlo], 5) / 5),
             # poslední rok 2032: naše pravidla na 25 % plné výše
-            vyrovnano_2032_pct = zaokr(vyrovnano_zranit * ifelse(pravidlo %in% names(LET_PLNE), 0.25, 1))) |>
+            vyrovnano_2032_pct = zaokr(vyrovnano_zranit * ifelse(pravidlo %in% names(LET_PLNE), 0.25, 1)),
+            # hlavní ukazatel: zranitelné s čistou zátěží aspoň 1 % příjmu po platbě (tis.), doplňkový: průměrné pokrytí
+            zatez_tis = zaokr(zatez1_tis), zatez_obdobi_tis = zaokr(zatez1_tis), zatez_2032_tis = zaokr(zatez1_tis),
+            pokryti_pct = zaokr(pokryti_prum_pct)) |>
   arrange(match(pravidlo, names(PRAVIDLA)))
 # náš návrh: od roku 2029 platba domácnostem s důchodcem snížená o valorizaci (11_prubeh_platby.csv, 30. 11. 2026);
 # vyrovnání za období a v roce 2032 počítá platbu i valorizaci
@@ -158,7 +161,12 @@ prub <- read_csv(file.path(OUT_DIR, "11_prubeh_platby.csv"), show_col_types = FA
 komp <- komp |> mutate(
   naklad_obdobi_mld = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(sum(prub$naklad_mld), 1), naklad_obdobi_mld),
   vyrovnano_obdobi_pct = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(mean(prub$vyrovnano_zranit_pct)), vyrovnano_obdobi_pct),
-  vyrovnano_2032_pct = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(prub$vyrovnano_zranit_pct[prub$rok == 2032]), vyrovnano_2032_pct))
+  vyrovnano_2032_pct = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(prub$vyrovnano_zranit_pct[prub$rok == 2032]), vyrovnano_2032_pct),
+  zatez_obdobi_tis = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(mean(prub$zatez1_tis)), zatez_obdobi_tis),
+  zatez_2032_tis = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(prub$zatez1_tis[prub$rok == 2032]), zatez_2032_tis))
+# varianta „teplo všem“ nemá průběh v čase spočítaný -> v pohledech za období a 2032 se nezobrazuje
+komp <- komp |> mutate(zatez_obdobi_tis = ifelse(pravidlo == "pal_vlastni_teplo_vse", NA, zatez_obdobi_tis),
+                       zatez_2032_tis = ifelse(pravidlo == "pal_vlastni_teplo_vse", NA, zatez_2032_tis))
 print(komp); write_csv(komp, file.path(web, "kompenzace.csv"))
 
 # ---------------------------------------------------------------------------------------------
