@@ -614,6 +614,16 @@ cat("C5: zranitelných (tis.) bod", round(sum(we[s$zranitelne & ok_p]) / 1000, 1
 prahy_ets2 <- bind_rows(prahy_ets2, tibble(ukazatel = c("zranitelne_tis_teplo_jen_ets2_ci95_dolni", "zranitelne_tis_teplo_jen_ets2_ci95_horni"),
                                            hodnota = as.numeric(ci_z)))
 prahy <- bind_rows(prahy, prahy_ets2 %>% mutate(hodnota = round(hodnota, 3)))
+# energetická chudoba DNES, před ETS2 (1. 12. 2026, pro otevření dílu I): 2M a 1.–4. decil; „fosilní“ = RD uhlí, RD plyn,
+# byt plyn a byt na teple ze zdroje v ETS2 (váha w_ets2, jako u zranitelných)
+FOSIL <- c("RD uhlí", "RD plyn", "byt plyn", TEPLO)
+dn <- with(s, ok & vysoky_podil & decil %in% 1:4); dnf <- dn & s$archetyp %in% FOSIL
+prahy <- bind_rows(prahy, tibble(
+  ukazatel = c("dnes_2M_vsechny_pct_domacnosti", "dnes_2M_1_4_decil_tis", "dnes_2M_1_4_decil_bez_rezervy_pct",
+               "dnes_2M_1_4_decil_fosilni_tis", "dnes_2M_1_4_decil_fosilni_bez_rezervy_pct"),
+  hodnota = c(100 * sum(s$w[ok & s$vysoky_podil]) / sum(s$w[ok]), sum(s$w[dn]) / 1000,
+              100 * sum(s$w[dn & s$neocek %in% TRUE]) / sum(s$w[dn]), sum(s$w_ets2[dnf]) / 1000,
+              100 * sum(s$w_ets2[dnf & s$neocek %in% TRUE]) / sum(s$w_ets2[dnf]))) %>% mutate(hodnota = round(hodnota, 3)))
 write_csv(prahy, file.path(OUT_DIR, "09_silc_prahy.csv"))
 write_csv(phm_kvintily, file.path(OUT_DIR, "09_sru_phm_kvintily.csv"))
 write_csv(phm_zdrazeni, file.path(OUT_DIR, "09_phm_zdrazeni.csv"))
