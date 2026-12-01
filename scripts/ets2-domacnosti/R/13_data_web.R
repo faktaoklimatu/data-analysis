@@ -133,7 +133,7 @@ print(zr); write_csv(zr, file.path(web, "zranitelne.csv"))
 # ---------------------------------------------------------------------------------------------
 # 4. Pravidla přímé platby (scénář A), tabulka 5.1 v ETS2_kompenzace_navrh_v3.md
 # ---------------------------------------------------------------------------------------------
-PRAVIDLA <- c(plosne = "Všem domácnostem", davky_bydleni = "Příjemcům dávek na bydlení",
+PRAVIDLA <- c(davky_bydleni = "Příjemcům dávek na bydlení",
               paq_balik = "Návrh PAQ a CVF",
               pal_vlastni_teplo = "Náš návrh (teplo jen z ETS2)",
               pal_vlastni_teplo_vse = "Náš návrh (teplo z ETS2 i ETS1)")
@@ -164,9 +164,14 @@ komp <- komp |> mutate(
   vyrovnano_2032_pct = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(prub$vyrovnano_zranit_pct[prub$rok == 2032]), vyrovnano_2032_pct),
   zatez_obdobi_tis = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(mean(prub$zatez1_tis)), zatez_obdobi_tis),
   zatez_2032_tis = ifelse(pravidlo == "pal_vlastni_teplo", zaokr(prub$zatez1_tis[prub$rok == 2032]), zatez_2032_tis))
-# varianta „teplo všem“ nemá průběh v čase spočítaný -> v pohledech za období a 2032 se nezobrazuje
-komp <- komp |> mutate(zatez_obdobi_tis = ifelse(pravidlo == "pal_vlastni_teplo_vse", NA, zatez_obdobi_tis),
-                       zatez_2032_tis = ifelse(pravidlo == "pal_vlastni_teplo_vse", NA, zatez_2032_tis))
+# varianta „teplo z ETS2 i ETS1“: průběh v čase z 11_prubeh_platby_teplo_vse.csv (1. 12. 2026)
+pv <- read_csv(file.path(OUT_DIR, "11_prubeh_platby_teplo_vse.csv"), show_col_types = FALSE)
+komp <- komp |> mutate(
+  naklad_obdobi_mld = ifelse(pravidlo == "pal_vlastni_teplo_vse", zaokr(sum(pv$naklad_mld), 1), naklad_obdobi_mld),
+  vyrovnano_obdobi_pct = ifelse(pravidlo == "pal_vlastni_teplo_vse", zaokr(mean(pv$vyrovnano_zranit_pct)), vyrovnano_obdobi_pct),
+  vyrovnano_2032_pct = ifelse(pravidlo == "pal_vlastni_teplo_vse", zaokr(pv$vyrovnano_zranit_pct[pv$rok == 2032]), vyrovnano_2032_pct),
+  zatez_obdobi_tis = ifelse(pravidlo == "pal_vlastni_teplo_vse", zaokr(mean(pv$zatez1_tis)), zatez_obdobi_tis),
+  zatez_2032_tis = ifelse(pravidlo == "pal_vlastni_teplo_vse", zaokr(pv$zatez1_tis[pv$rok == 2032]), zatez_2032_tis))
 print(komp); write_csv(komp, file.path(web, "kompenzace.csv"))
 
 # ---------------------------------------------------------------------------------------------

@@ -197,7 +197,7 @@ val <- infl_A * pop$duch_rok * UPRATE_PRIJ                     # Kč/rok
 skup_p <- ifelse(pop$teplo_v_ets2, "teplo", ifelse(pop$archetyp %in% c("RD uhlí", "RD plyn", "byt plyn"), pop$archetyp, NA))
 nas_p <- taper * ifelse(is.na(skup_p), 0, CASTKY$A[ifelse(is.na(skup_p), "teplo", skup_p)] * 12)
 dop <- pop$A_vytapeni; zz <- pop$zranitelne; uhl <- zz & pop$archetyp == "RD uhlí"
-prub <- bind_rows(lapply(names(PRUBEH_P), function(r) {
+prubeh <- function(nas_p) bind_rows(lapply(names(PRUBEH_P), function(r) {
   od <- as.numeric(r) >= 2029
   pl <- pmax(0, PRUBEH_P[[r]] * nas_p - val * od)
   komp <- pl + val * od
@@ -207,6 +207,12 @@ prub <- bind_rows(lapply(names(PRUBEH_P), function(r) {
          zatez1_tis = sum(wz[zz & (dop - komp) >= 0.01 * pop$prijem_rok]) / 1000,
          pokryti_prum_pct = 100 * sum((komp * wz)[zz]) / sum((dop * wz)[zz]))
 }))
+prub <- prubeh(nas_p)
+# varianta „teplo z ETS2 i ETS1“: stejná částka všem bytům na dálkovém teple (1. 12. 2026, pro graf v čase)
+nas_vse <- ifelse(pop$archetyp %in% c(TEPLO, TEPLO_ETS1), taper * CASTKY$A["teplo"] * 12, nas_p)
+prub_vse <- prubeh(nas_vse)
+cat("\nPrůběh – varianta teplo z ETS2 i ETS1:\n"); print(prub_vse |> mutate(across(where(is.numeric), ~ round(.x, 2))))
+write_csv(prub_vse, file.path(OUT_DIR, "11_prubeh_platby_teplo_vse.csv"))
 k_d <- nas_p > 0 & pop$n_duch > 0
 cat("\nPrůběh platby s odečtem valorizace:\n"); print(prub |> mutate(across(where(is.numeric), ~ round(.x, 2))))
 param <- bind_rows(param,
