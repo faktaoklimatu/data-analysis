@@ -471,6 +471,9 @@ tok <- tribble(
   "Nákladní doprava",             "Povolenky ETS2",             platby[["nakladni"]],
   "Vytápění služeb a úřadů",      "Povolenky ETS2",             platby[["sluzby"]],
   "Povolenky ETS2",               "Sociální klimatický fond",   do_fondu,
+  # fond pro Česko pokrývá roky 2026–2032; část nad český podíl z dražeb ETS2 2028–2032 jde z dřívějších zdrojů (předprodej
+  # povolenek ETS2 a ETS1 pro roky 2026–2027) a z přerozdělení mezi státy (1. 12. 2026, aby graf seděl v součtu)
+  "Jiné zdroje fondu (2026–2027)", "Sociální klimatický fond",  fond_eu - do_fondu,
   "Povolenky ETS2",               "Státní rozpočet (jen klima a sociální)",            rozpocet,
   "Sociální klimatický fond",     "Investice z plánu",          inv * podil_eu,
   "Sociální klimatický fond",     "Přímé platby",               pp * podil_eu,
@@ -482,3 +485,34 @@ cat("Tok peněz: emise", EM_ROK, "| podíl ČR na emisích ETS2 v EU", round(100
     round(celkem), "mld. Kč za 5 let\n")
 print(tok); write_csv(tok, file.path(web, "tok_penez.csv"))
 cat("Uloženo do", web, "\n")
+
+# ---------------------------------------------------------------------------------------------
+# Grafy, jejichž data byla dřív psaná ručně v textu (1. 12. 2026): castky (II), opravneni (II), rezerva (I)
+# ---------------------------------------------------------------------------------------------
+kn <- read_csv(file.path(OUT_DIR, "11_kompenzace_nastroje.csv"), show_col_types = FALSE) |> filter(scenar == "A")
+k1 <- function(pr, col) kn[[col]][kn$pravidlo == pr]
+zr_all <- read_csv(file.path(OUT_DIR, "09_silc_zranitelne_archetyp.csv"), show_col_types = FALSE)
+zdr <- function(a) zr_all$A_vytapeni_kc_mesic[zr_all$archetyp == a]
+castky <- tibble(skupina = c("Všechny zranitelné domácnosti", "Zranitelné rodinné domy na uhlí"),
+                 zdrazeni = zaokr(c(zdr("celkem"), zdr("RD uhlí")) / 10) * 10,
+                 paq = zaokr(c(k1("paq_balik", "prum_zranit_kc_mesic"), k1("paq_balik", "prum_zranit_rd_uhli_kc_mesic")) / 10) * 10,
+                 cil = zaokr(c(k1("cil_sleva_duchod", "prum_zranit_kc_mesic"), k1("cil_sleva_duchod", "prum_zranit_rd_uhli_kc_mesic")) / 10) * 10,
+                 nas = zaokr(c(k1("pal_vlastni_teplo", "prum_zranit_kc_mesic"), k1("pal_vlastni_teplo", "prum_zranit_rd_uhli_kc_mesic")) / 10) * 10)
+print(castky); write_csv(castky, file.path(web, "castky.csv"))
+zr_celk <- zr_all$zranitelne_tis[zr_all$archetyp == "celkem"]
+opr <- k1("pal_vlastni_teplo", "prijemci_tis"); opr_z <- k1("pal_vlastni_teplo", "prijemci_zranit_tis")
+opravneni <- tibble(archetyp = c("opravnene", "bez_naroku"),
+                    popisek = c("Domácnosti s nárokem na platbu", "Zranitelné domácnosti bez nároku"),
+                    pozn = c(NA, "(topí hlavně elektřinou, dřevem nebo teplem z velké teplárny)"),
+                    domacnosti_tis = c(zaokr(opr / 10) * 10, zaokr(zr_celk - opr_z)),
+                    zranitelne_tis = c(zaokr(opr_z / 10) * 10, zaokr(zr_celk - opr_z))) |>
+  mutate(podil_zranitelnych_pct = zaokr(100 * zranitelne_tis / domacnosti_tis))
+print(opravneni); write_csv(opravneni, file.path(web, "opravneni.csv"), na = "")
+rz <- read_csv(file.path(OUT_DIR, "11_rezerva_dom_ea.csv"), show_col_types = FALSE) |> filter(skupina != "ostatni_neaktivni")
+rezerva <- tibble(archetyp = rz$skupina,
+                  popisek = c(duchodci = "Domácnosti důchodců", pracujici = "Domácnosti pracujících", nezamestnani = "Domácnosti nezaměstnaných")[rz$skupina],
+                  pozn = c(duchodci = "(nikdo nepracuje, aspoň jeden člen pobírá důchod)", pracujici = "(aspoň jeden člen pracuje)",
+                           nezamestnani = "(nikdo nepracuje, aspoň jeden člen je nezaměstnaný)")[rz$skupina],
+                  domacnosti_tis = zaokr(rz$zranitelne_tis), zranitelne_tis = zaokr(rz$bez_rezervy_tis)) |>
+  mutate(podil_zranitelnych_pct = zaokr(100 * zranitelne_tis / domacnosti_tis))
+print(rezerva); write_csv(rezerva, file.path(web, "rezerva.csv"))

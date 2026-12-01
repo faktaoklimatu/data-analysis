@@ -72,6 +72,7 @@ taper <- pmin(1, pmax(0, (EQ_P50 - eq) / (EQ_P50 - EQ_P30)))
 cat("Taper: plná platba do", round(EQ_P30 / 12), "Kč/měs. (ekviv.), nula od", round(EQ_P50 / 12), "Kč/měs.\n")
 
 CASTKY <- list()
+KC_OSOBA_CIL <- function(rozpocet, osoby) rozpocet / osoby   # Kč/rok na domácnost s pracujícím či důchodcem při daném rozpočtu
 vyhodnot <- function(sc) {
   dopad <- pop[[paste0(sc, "_vytapeni")]]   # jen vytápění, PHM se nekompenzují (změna 23. 11. 2026)                    # Kč/rok
   z <- pop$zranitelne; wt <- pop$w_pop
@@ -121,7 +122,11 @@ vyhodnot <- function(sc) {
     # celý balík PAQ a CVF (s. 24–28): sleva na poplatníka +1 200 Kč/rok každé ekonomicky aktivní osobě,
     # valorizace důchodů (úhrn 5,54 mld. Kč jako PAQ, rozložený na všechny důchodce v SILC), paušál +20 % příjemcům dávek na bydlení
     paq_balik      = pop$n_ea * 1200 + pop$n_duch * DUCH_KC * 12 + ifelse(pop$davka_bydleni, 0.2 * pausal(pop$osoby) * 12, 0),
-    paq_bez_slevy  = pop$n_duch * DUCH_KC * 12 + ifelse(pop$davka_bydleni, 0.2 * pausal(pop$osoby) * 12, 0))
+    paq_bez_slevy  = pop$n_duch * DUCH_KC * 12 + ifelse(pop$davka_bydleni, 0.2 * pausal(pop$osoby) * 12, 0),
+    # alternativa v textu II (1. 12. 2026, dřív jednorázový výpočet): cílená sleva na poplatníka + příplatek k důchodu,
+    # stejná částka na domácnost s pracujícím nebo důchodcem, stejné snižování podle příjmu (taper), bez ohledu na palivo,
+    # rozpočet jako naše platba v plné výši (pal_vlastni_teplo)
+    cil_sleva_duchod = taper * ((pop$n_ea + pop$n_duch) > 0) * KC_OSOBA_CIL(sum(taper * pl_pal * wt), sum(taper * ((pop$n_ea + pop$n_duch) > 0) * wt)))
   bind_rows(lapply(names(pravidla), function(nm) {
     pl <- pravidla[[nm]]
     tibble(scenar = sc, pravidlo = nm,
@@ -223,4 +228,31 @@ param <- bind_rows(param,
                      prub$naklad_mld, sum(prub$naklad_mld), sum(prub$naklad_bez_odectu_mld),
                      prub$vyrovnano_zranit_pct, mean(prub$vyrovnano_zranit_pct))) |> mutate(hodnota = round(hodnota, 2)))
 write_csv(prub, file.path(OUT_DIR, "11_prubeh_platby.csv"))
+# --- Cílená sleva a příplatek k důchodu (1. 12. 2026): podíly do textu II, dřív jednorázový výpočet ---
+nas_A <- taper * ifelse(is.na(skup_p), 0, CASTKY$A[ifelse(is.na(skup_p), "teplo", skup_p)] * 12)
+osob <- as.numeric((pop$n_ea + pop$n_duch) > 0)   # částka na domácnost s pracujícím nebo důchodcem
+kc_os <- sum(nas_A * wz) / sum(taper * osob * wz)
+cil <- taper * osob * kc_os
+zatez_pri <- function(m) sum(wz[zz & (dop - m * cil) >= 0.01 * pop$prijem_rok]) / 1000
+zatez_nas <- sum(wz[zz & (dop - nas_A) >= 0.01 * pop$prijem_rok]) / 1000
+nasobek <- uniroot(function(m) zatez_pri(m) - zatez_nas, c(1, 20))$root
+bez_pd <- pop$n_ea == 0 & pop$n_duch == 0
+param <- bind_rows(param, tibble(
+  ukazatel = c("cil_sleva_kc_mesic_na_domacnost_plna", "cil_sleva_prijemci_domacnosti_tis", "cil_sleva_zatez1_tis",
+               "cil_sleva_pokryti_prum_pct", "cil_sleva_pokryti_rd_uhli_pct", "cil_sleva_podil_penez_bez_fosilniho_hlavniho_zdroje_pct",
+               "cil_sleva_nasobek_rozpoctu_pro_stejnou_zatez", "zranitelne_bez_pracujiciho_a_duchodce_pct",
+               "zranitelne_opravnene_bez_pracujiciho_a_duchodce_pct", "paq_balik_dosah_zranitelnych_pct"),
+  hodnota = c(kc_os / 12, sum(wz[cil > 0]) / 1000, sum(wz[zz & (dop - cil) >= 0.01 * pop$prijem_rok]) / 1000,
+              100 * sum((cil * wz)[zz]) / sum((dop * wz)[zz]), 100 * sum((cil * wz)[uhl]) / sum((dop * wz)[uhl]),
+              100 * sum((cil * wz)[is.na(skup_p)]) / sum(cil * wz), nasobek,
+              100 * sum(wz[zz & bez_pd]) / sum(wz[zz]), 100 * sum(wz[zz & bez_pd & nas_A > 0]) / sum(wz[zz & nas_A > 0]),
+              vysl$pokryti_zranit[vysl$scenar == "A" & vysl$pravidlo == "paq_balik"])) |> mutate(hodnota = round(hodnota, 2)))
 write_csv(param, file.path(OUT_DIR, "11_kompenzace_parametry.csv")); print(param, n = 40)
+
+# --- Rezerva zranitelných podle pracovní aktivity domácnosti (1. 12. 2026, graf rezerva v textu I; dřív ručně v textu) ---
+h_ea <- cti_silc_h(SILC_ROK); de <- num(h_ea$DOM_EA)[match(pop$DOMAC_ID, num(h_ea$DOMAC_ID))]
+rez <- bind_rows(lapply(c(duchodci = 3, pracujici = 1, nezamestnani = 2, ostatni_neaktivni = 4), function(g) {
+  k <- zz & de %in% g
+  tibble(zranitelne_tis = sum(wz[k]) / 1000, bez_rezervy_tis = sum(wz[k & pop$neocek %in% TRUE]) / 1000, n_vzorek = sum(k))
+}), .id = "skupina")
+print(rez); write_csv(rez, file.path(OUT_DIR, "11_rezerva_dom_ea.csv"))
