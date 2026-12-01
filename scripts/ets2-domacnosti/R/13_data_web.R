@@ -352,6 +352,8 @@ write_csv(emise, file.path(web, "emise_domacnosti.csv"))
 # z čl. 30k přebírá jen body a)–e) odst. 2). K evropským penězům povinná národní čtvrtina (EU = 75 % plánu). Změna 23. 11. 2026.
 if (!exists("p")) source("02_parametry.R")
 SKF_EU_EUR <- 1562617717
+SKF_PODIL_CZ <- SKF_EU_EUR / 65e9            # 2,40 % (příloha II nařízení 2023/955)
+SKF_2026_EUR <- 4.0e9; SKF_2027_EUR <- 10.9e9   # roční stropy fondu, čl. 30d odst. 4 směrnice 2003/87/ES
 # průběh přímé platby 2028–2032: dva roky plná, pak pokles o čtvrtinu ročně, po roce 2032 konec (rozhodnutí 23. 11. 2026)
 PRUBEH <- c(1, 1, 0.75, 0.5, 0.25)
 SKF_MLD <- SKF_EU_EUR * p$FX / 0.75 / 1e9; SKF_LET <- 7; SKF_PRIME <- 0.375
@@ -470,10 +472,16 @@ tok <- tribble(
   "Osobní auta",                  "Povolenky ETS2",             platby[["auta"]],
   "Nákladní doprava",             "Povolenky ETS2",             platby[["nakladni"]],
   "Vytápění služeb a úřadů",      "Povolenky ETS2",             platby[["sluzby"]],
-  "Povolenky ETS2",               "Sociální klimatický fond",   do_fondu,
-  # fond pro Česko pokrývá roky 2026–2032; část nad český podíl z dražeb ETS2 2028–2032 jde z dřívějších zdrojů (předprodej
-  # povolenek ETS2 a ETS1 pro roky 2026–2027) a z přerozdělení mezi státy (1. 12. 2026, aby graf seděl v součtu)
-  "Jiné zdroje fondu (2026–2027)", "Sociální klimatický fond",  fond_eu - do_fondu,
+  # Fond pro Česko (1. 12. 2026, přesně podle zdrojů): Česko dostává 2,40 % fondu (příloha II nař. 2023/955) z každého zdroje:
+  # 2026 výnos z 50 mil. povolenek ETS1 (čl. 10a odst. 8b směrnice, pro rok 2026 podle čl. 2 nař. 2026/667; strop 4,0 mld. €),
+  # 2027 strop 10,9 mld. € (čl. 30d odst. 4) – dražby ETS2 začnou až 2028, zdrojem má být dřívější prodej povolenek ETS2
+  # (zatím jen návrh EU), 2028–2032 dražby ETS2 (stropy 10,5 + 10,3 + 10,1 + 9,8 + 9,4 mld. €).
+  # Z dražeb 2028–2032 přispějí čeští odběratelé podle podílu na referenčních emisích (PODIL_CZ_ETS2, 2,5 %), Česko dostane 2,40 %;
+  # rozdíl jde fondům ostatních států.
+  "Povolenky ETS2",               "Sociální klimatický fond",   skf_z_ets2 * SKF_PODIL_CZ,
+  "Povolenky ETS2",               "Fondy ostatních států EU",   do_fondu - skf_z_ets2 * SKF_PODIL_CZ,
+  "Povolenky ETS1 (2026)",        "Sociální klimatický fond",   SKF_2026_EUR * SKF_PODIL_CZ * p$FX / 1e9,
+  "Dřívější prodej povolenek ETS2 (2027)", "Sociální klimatický fond", SKF_2027_EUR * SKF_PODIL_CZ * p$FX / 1e9,
   "Povolenky ETS2",               "Státní rozpočet (jen klima a sociální)",            rozpocet,
   "Sociální klimatický fond",     "Investice z plánu",          inv * podil_eu,
   "Sociální klimatický fond",     "Přímé platby",               pp * podil_eu,
@@ -483,6 +491,7 @@ tok <- tribble(
   mutate(mld = zaokr(mld, 1))
 cat("Tok peněz: emise", EM_ROK, "| podíl ČR na emisích ETS2 v EU", round(100 * PODIL_CZ_ETS2, 2), "% | platby celkem",
     round(celkem), "mld. Kč za 5 let\n")
+stopifnot(abs(sum(tok$mld[tok$cil == "Sociální klimatický fond"]) - fond_eu) < 0.2)   # přítoky fondu = alokace pro Česko
 print(tok); write_csv(tok, file.path(web, "tok_penez.csv"))
 cat("Uloženo do", web, "\n")
 
