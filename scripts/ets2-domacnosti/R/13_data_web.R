@@ -474,8 +474,9 @@ tok <- tribble(
   "Vytápění služeb a úřadů",      "Povolenky ETS2",             platby[["sluzby"]],
   # Fond pro Česko (1. 12. 2026, přesně podle zdrojů): Česko dostává 2,40 % fondu (příloha II nař. 2023/955) z každého zdroje:
   # 2026 výnos z 50 mil. povolenek ETS1 (čl. 10a odst. 8b směrnice, pro rok 2026 podle čl. 2 nař. 2026/667; strop 4,0 mld. €),
-  # 2027 strop 10,9 mld. € (čl. 30d odst. 4) – dražby ETS2 začnou až 2028, zdrojem má být dřívější prodej povolenek ETS2
-  # (zatím jen návrh EU), 2028–2032 dražby ETS2 (stropy 10,5 + 10,3 + 10,1 + 9,8 + 9,4 mld. €).
+  # 2027 strop 10,9 mld. € (čl. 30d odst. 4) – pokryje dřívější prodej: dražby ETS2 pro fond od roku 2027, 450 mil. povolenek
+  # v letech 2027–2028 (nařízení v přenesené pravomoci 2026/787, čl. 1 bod 2, nový čl. 13 odst. 5 nařízení 2023/2830; ověřeno 1. 12. 2026),
+  # 2028–2032 dražby ETS2 (stropy 10,5 + 10,3 + 10,1 + 9,8 + 9,4 mld. €).
   # Z dražeb 2028–2032 přispějí čeští odběratelé podle podílu na referenčních emisích (PODIL_CZ_ETS2, 2,5 %), Česko dostane 2,40 %;
   # rozdíl jde fondům ostatních států.
   "Povolenky ETS2",               "Sociální klimatický fond",   skf_z_ets2 * SKF_PODIL_CZ,
