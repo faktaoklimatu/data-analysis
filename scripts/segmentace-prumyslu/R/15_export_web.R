@@ -140,5 +140,11 @@ rd("vyvoz_nemecko_ytd") %>% filter(rok >= 2019) %>%
             vyvoz_cz_index = round(vyvoz_realne_i2022, 1), dovoz_de_index = round(dovoz_de_realne_i2022, 1),
             podil_cz_pct = round(podil_cz_pct, 2)) %>%
   web("nemecko_vyvoz")
+# S19 – exportní jádro, panel Německý odbyt: vývoz CZ→DE ročně ve stálých cenách, 2015 = 100
+rd("vyvoz_nemecko") %>%
+  transmute(skupina_zbozi = skupina, rok, vyvoz_mld_eur = round(vyvoz_mld_eur, 1),
+            vyvoz_cz_index = round(vyvoz_realne_i2015, 1), dovoz_de_index = round(dovoz_de_realne_i2015, 1),
+            podil_cz_pct = round(podil_cz_pct, 2)) %>%
+  web("nemecko_vyvoz_rocne")
 
 message("15_export_web: ", length(list.files(OUT_DIRS[1], pattern = "csv$")), " souborů v ", paste(OUT_DIRS, collapse = " a "))

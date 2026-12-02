@@ -38,6 +38,7 @@ Hodnoty `%` jsou v procentech (15.5 = 15,5 %). Prázdná buňka = obor nemá dat
 | S19 | `dovoz_aut_cina.csv` | `dovoz_mld_eur` – dovoz osobních aut (HS 8703) z Číny do EU27, mld. € | Eurostat Comext DS-059341 |
 | S19 | `mzdy_produktivita.csv` | `podil_prace_hph` – náhrady zaměstnancům v % HPH; `naklady_prace`, `hph_na_prac` – indexy 2015 = 100 | Eurostat nama_10_a64. Ukazatel karty 3 je podíl práce na HPH (obojí v běžných cenách, ze stejného zdroje). |
 | S20–S22 | `karty_oboru.csv` | lišta oborů: `vyroba` (%), `energie` (% nákladů), `prime_ets` (% nákladů), `prime_pozn`, `zdarma` (%) | U hutí nejlepší odhad přímých nákladů (Energetika Třinec 86,5 %), u chemie horní odhad. |
+| S19 | `nemecko_vyvoz_rocne.csv` | jako `nemecko_vyvoz.csv`, ale celé roky 2015–2025 a indexy 2015 = 100 | Comext DS-045409, deflováno sts_inpi_a (dovozní ceny DE ze zemí EU). Panel „Německý odbyt“. |
 | S21 | `hute_zavody.csv` | `zavod` (Ostrava, Třinec, ostatní), `rok`, `emise_kt`, `zdarma_kt` | EU Union Registry. Ostrava = Liberty + TAMEH, Třinec = TŽ + Energetika Třinec. |
 | S22 | – | rozklad chemie: skupina ORLEN Unipetrol = 72 % emisí chemie; povolenky = 2,1 % nákladů firmy (2024) | registr EU ETS; výroční zpráva ORLEN Unipetrol 2025. Výpočet v notebooku u S22. |
 | S23 | `naklady_energie_prace.csv` | sloupec Energie v tabulce segmentů (rozpětí za skupiny oborů) | Výpočet v notebooku u S23. Ostatní sloupce jsou pracovní návrh autorů. |
