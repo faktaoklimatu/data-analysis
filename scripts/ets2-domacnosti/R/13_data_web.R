@@ -135,8 +135,7 @@ print(zr); write_csv(zr, file.path(web, "zranitelne.csv"))
 # ---------------------------------------------------------------------------------------------
 PRAVIDLA <- c(davky_bydleni = "Příjemcům dávek na bydlení",
               paq_balik = "Návrh PAQ a CVF",
-              pal_vlastni_teplo = "Náš návrh (teplo jen z ETS2)",
-              pal_vlastni_teplo_vse = "Náš návrh (teplo z ETS2 i ETS1)")
+              pal_vlastni_teplo = "Náš návrh")   # varianta teplo i z ETS1 vyřazena 4. 12. 2026 (SKF ji nesmí platit, čl. 8 odst. 2 nař. 2023/955)
 # náklad za celé období 2028–2032: naše pravidla klesají v čase (100, 100, 75, 50, 25 %), ostatní plných pět let
 LET_PLNE <- c(pal_vlastni_teplo = 3.5, pal_vlastni_teplo_vse = 3.5)
 komp <- read_csv(file.path(OUT_DIR, "11_kompenzace_nastroje.csv"), show_col_types = FALSE) |>
