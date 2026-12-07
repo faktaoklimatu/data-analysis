@@ -11,7 +11,8 @@ OUTFILE="sfzp_aktivni_IS"
 # leaf cert directly instead of disabling verification. Re-fetch
 # sfzp_leaf_ca.pem (e.g. via `openssl s_client -connect otevrenadata.sfzp.cz:443
 # -showcerts`) if this starts failing after the certificate rotates (valid
-# until 2026-12-18).
+# until 2027-06-04; note the server may rotate it well before expiry, as it
+# did on 2026-11-18).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 curl -L --cacert "$SCRIPT_DIR/sfzp_leaf_ca.pem" -o "$OUTFILE.csv" "$URL"
 echo "Downloaded to $OUTFILE.csv"
