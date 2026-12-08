@@ -85,7 +85,7 @@ jen asi desetinu, protože většina oborů nárok nemá – u nich zůstává c
 
 ## Omezení
 
-- Elektřina je za rok 2023 (poslední PEFA), cena povolenky a kompenzace za rok 2024.
+- Elektřina je za rok 2023 (poslední PEFA), cena povolenky a kompenzace za rok 2024. Předpokládáme, že spotřeba elektřiny v roce 2024 byla stejná jako v roce 2023. Podle ČSÚ („Spotřeba paliv a energie – 2024“) klesla spotřeba elektřiny meziročně o 2 %, nejvíc v chemii a hutích. Nepřímé náklady těchto oborů jsou proto spíš mírně nadhodnocené.
 - Kompenzace se počítá z benchmarků a ceny z předchozího roku, náš nepřímý náklad ze skutečné spotřeby. Pokrytí
   v tabulce proto není přesně „kolik % nákladu stát vrátil“, jen řádový ukazatel.
 - Kompenzace nemůže náklad oboru snížit pod nulu (`pmax(…, 0)` ve skriptu).
