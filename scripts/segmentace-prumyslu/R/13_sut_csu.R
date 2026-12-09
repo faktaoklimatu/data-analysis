@@ -9,6 +9,8 @@
 # Chemie (C20): v národních účtech ČR obsahuje i rafinerii. Za energii se bere jen podíl k z CPA 19
 #   (topné oleje; k = ostatní ropné produkty / (nafta + ostatní ropné produkty) v PEFA 2023),
 #   ropa (CPA 06) a zbytek CPA 19 (petrochemická surovina) se odečítají i z celkových nákladů.
+#   k se bere jen z PEFA C20, bez rafinerií (C19): rafinerie topí hlavně vlastním rafinérským plynem a zbytky
+#   (P20, P21), které nekupují – v SUT nejsou nákupem CPA 19, takže do podílu topných olejů nepatří.
 # C = zpracovatelský průmysl bez rafinerií (C19).
 # Výstup: out/naklady_sut.csv (součet 2024 + 2025), out/naklady_sut_roky.csv (po letech)
 # =============================================================================

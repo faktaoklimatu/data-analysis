@@ -376,7 +376,7 @@ cti_sut <- function(soubor) {
   tibble(n2 = unlist(x[8, sl]), mezi = hod("CELKEM"), d11 = hod("D.11"), d12 = hod("D.12"),
          c05 = hod("05"), c06 = hod("06"), c19 = hod("19"), c35 = hod("35"))
 }
-pef20 <- es("env_ac_pefasu_all") |> filter(nace_r2 == "C20")
+pef20 <- es("env_ac_pefasu_all") |> filter(nace_r2 == "C20")   # jen C20: rafinérský plyn (C19) se nekupuje
 ost <- sum(pef20$values[pef20$prod_nrg %in% c("P12", "P14", "P15", "P17", "P18", "P19", "P20", "P21")])
 k <- ost / (ost + pef20$values[pef20$prod_nrg == "P16"])
 prepocet <- bind_rows(cti_sut("SUT_2024s.xls"), cti_sut("SUT_2025p.xls")) |>
@@ -431,6 +431,7 @@ se ale může prohodit. Na slajd patří poznámka „energie chemie 11–20 % p
 - Počítá se jen energie pro **energetické účely**: bez surovin (nafta a plyn pro chemii) a bez energie, kterou si obor sám vyrobí (plyny z koksoven a vysokých pecí, černý louh v papírnách).
 - Koks ve vysoké peci Eurostat počítá jako energii; varianta bez uhlí a koksu je níže.
 - **Hlavní palivo** = palivo s největším podílem na užité energii oboru (S25).
+- **Chemie = chemie a rafinerie (C19 + C20).** Národní účty mají rafinerie Litvínov a Kralupy v chemii (celý ORLEN Unipetrol RPA je v C20), energetické účty PEFA v C19. Sčítáme proto C19 + C20 v energii i v HPH; za rafinerie jen koncové užití energie (bez ropy, biopaliv a aditiv k přimíchání a uhlí do koksovny, které se zpracovávají). Patří sem tak i koksovna OKK a rafinerie Paramo.
 :::
 :::
 :::
@@ -444,7 +445,8 @@ Od hrubého užití k energii (TJ na mil. € HPH): hrubé užití − suroviny 
 ```{r s11}
 e11 <- out("energie_narocnost_2023")
 ep_raw <- es("env_ac_pefa04_ep") |> filter(time == 2023, indic_pefa == "NETDOM_EUSE_EP") |>
-  transmute(nace = recode(nace_r2, "C10-C12" = "C10-12", "C13-C15" = "C13-15", "C31_C32" = "C31_32"), tj_es = values)
+  transmute(nace = recode(nace_r2, "C10-C12" = "C10-12", "C13-C15" = "C13-15", "C31_C32" = "C31_32", "C19" = "C20"), tj_es = values) |>
+  group_by(nace) |> summarise(tj_es = sum(tj_es))   # rafinerie (C19) k chemii
 e11 |> filter(nace != "C") |> left_join(ep_raw, by = "nace") |>
   mutate(shoda = mapply(shoda, tj_energie, tj_es)) |>
   transmute(nace, obor = name, skupina, hrube = round(tj_hrube_na_mil_eur, 1),
@@ -480,6 +482,7 @@ tibble(energie_tj = h24$tj_energie, uhli_a_koks_tj = uhli_koks, vlastni_vyroba_t
 
 - Skladba **užití energie** podle skupin zdrojů, **bez surovin** (nafta pro chemii). Koks do vysokých pecí v ní je – PEFA ho od paliva neodlišuje.
 - Šest nejnáročnějších oborů zvlášť, ostatních 12 jako průměr vážený spotřebou energie.
+- Chemie včetně rafinerií (C19 + C20, viz S12); za rafinerie jen koncové užití energie.
 :::
 :::
 :::
@@ -596,7 +599,7 @@ i25 |> group_by(nace, source) |>
 - **Nepřímý náklad ETS** = o kolik povolenky zdražují elektřinu ze sítě: elektřina **ze sítě** (bez vlastní výroby) × 0,85 t CO₂/MWh × 65 €/t. Po odečtení **kompenzace**, kterou stát (MPO) vrací vybraným odvětvím (papír, hutě, chemie…). Horní odhad: maximální emisní faktor 0,85 t/MWh. Vlastní elektřinu (papírny ji z 58 % vyrábějí z černého louhu a biomasy) obor nekupuje a povolenku v ceně nenese.
 - **Přímý čistý náklad ETS** = (ověřené emise − povolenky zdarma) × 65 €/t, **netto**: přebytky povolenek jednoho zařízení snižují náklad oboru (lze je prodat). Varianta jen s deficity je v tabulce.
 - Všechno je v % stejných **celkových nákladů ze SUT** (mezispotřeba + náhrady zaměstnancům); pro ETS rok 2024, pro energii průměr 2024–25.
-- Rafinerie Litvínov a Kralupy jsou v chemii – stejně jako v národních účtech (celý podnik ORLEN Unipetrol RPA je v C20).
+- Rafinerie Litvínov a Kralupy jsou v chemii – stejně jako v národních účtech (celý podnik ORLEN Unipetrol RPA je v C20). PEFA je vede v C19, proto se elektřina C19 přičítá k chemii (kompenzace za rafinerie se od chemie odečítá).
 :::
 :::
 :::
@@ -621,15 +624,16 @@ nepřímé náklady ETS v ceně elektřiny (% nákladů); přímé čisté nákl
 Přepočet nákladů ETS v mil. € přímo z registru a PEFA:
 
 ```{r s17-ets}
-elec <- pefa_raw |> filter(prod_nrg == "P26") |>
-  transmute(nace = recode(nace_r2, "C10-C12" = "C10-12", "C13-C15" = "C13-15", "C31_C32" = "C31_32"), elec_tj = values)
+elec <- bind_rows(pefa_raw, es("env_ac_pefasu_c19_end")) |> filter(prod_nrg == "P26") |>
+  transmute(nace = recode(nace_r2, "C10-C12" = "C10-12", "C13-C15" = "C13-15", "C31_C32" = "C31_32", "C19" = "C20"), elec_tj = values) |>
+  group_by(nace) |> summarise(elec_tj = sum(elec_tj))   # rafinerie (C19) k chemii
 comb <- read_csv(file.path(MAN, "combustion_industrial.csv"), show_col_types = FALSE) |> select(installation_id, podil_obor)
 prime <- inst |> filter(year == 2024) |> left_join(comb, by = "installation_id") |>
   mutate(net = coalesce(verified_em, 0) - coalesce(free_alloc, 0), podil_obor = coalesce(podil_obor, 1)) |>
   group_by(nace) |> summarise(net_t = sum(net), net_def_t = sum(pmax(net, 0)), net_best_t = sum(net * podil_obor))
 prime <- bind_rows(prime, tibble(nace = "C", net_t = sum(prime$net_t), net_def_t = sum(prime$net_def_t), net_best_t = sum(prime$net_best_t)))
 
-ets |> filter(nace != "C19") |>   # rafinerie: PEFA se pro ně nestahuje (vynechány ze slajdů)
+ets |> filter(nace != "C19") |>   # C19 = jen OKK a Paramo z registru; elektřina rafinerií je v chemii
   select(nace, obor = name, direct_meur, direct_best_meur, indirect_meur) |>
   left_join(elec, by = "nace") |> left_join(prime, by = "nace") |>
   mutate(prime_meur = net_t * EUA_2024 / 1e6, prime_best_meur = net_best_t * EUA_2024 / 1e6,
@@ -873,7 +877,7 @@ tibble(segment = c("Exportní jádro (C26–C30)", "Cement, sklo, keramika (C23)
 :::
 :::
 
-**Data:** Eurostat [`env_ac_pefasu`](https://ec.europa.eu/eurostat/databrowser/view/env_ac_pefasu/default/table) (užití `USE`, TJ, 2023), hrubé užití bez nafty jako suroviny. Skupiny paliv (kódy PEFA) jsou v `R/12_energie_pefa.R` (tabulka `PALIVA`). Délka pruhu vpravo = energetická náročnost ze S12.
+**Data:** Eurostat [`env_ac_pefasu`](https://ec.europa.eu/eurostat/databrowser/view/env_ac_pefasu/default/table) (užití `USE`, TJ, 2023), hrubé užití bez nafty jako suroviny; chemie vč. rafinerií (C19 jen koncové užití `USE_END`). Skupiny paliv (kódy PEFA) jsou v `R/12_energie_pefa.R` (tabulka `PALIVA`). Délka pruhu vpravo = energetická náročnost ze S12.
 
 ```{r s12}
 out("energie_skladba_2023") |> filter(nace != "C", tj > 0) |>

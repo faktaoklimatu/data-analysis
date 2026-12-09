@@ -2,7 +2,7 @@
 # 03_ets_costs.R – přímé a nepřímé náklady EU ETS a nákupy energie podle oborů (ČR, 2024)
 # S17 (náklady ETS v % nákladů), 22 (hutě podle závodů)
 # Vstup:  out/registry_installations.csv (02_registry.R), out/naklady_sut_roky.csv (13_sut_csu.R)
-#         data/eurostat: nama_10_a64_B1G, sbs_ovw_act, env_ac_pefasu
+#         data/eurostat: nama_10_a64_B1G, sbs_ovw_act, env_ac_pefasu_all, env_ac_pefasu_c19_end (12_energie_pefa.R)
 # Jmenovatel „% nákladů“ = celkové náklady oboru 2024 ze SUT ČSÚ (mezispotřeba + náhrady zaměstnancům),
 #   stejný jako u energie na S11, S17; převod Kč -> € kurzem ECB 2024.
 # Výstup: out/ets_costs_2024.csv, out/steel_sites.csv
@@ -19,8 +19,13 @@ sbs <- es_read("sbs_ovw_act") %>% filter(geo == "CZ", time == YEAR_COST) %>%
   transmute(nace = from_es(nace_r2), indic_sbs, values) %>%
   pivot_wider(names_from = indic_sbs, values_from = values) %>%
   rename(turnover_meur = NETTUR_MEUR, energy_meur = PUR_NRG_MEUR, labour_meur = EXPN_SAL_BEN_MEUR)
-elec <- es_read("env_ac_pefasu") %>% filter(geo == "CZ", time == YEAR_ELEC, prod_nrg == "P26") %>%
-  transmute(nace = from_es(nace_r2), elec_tj = values)
+# Elektřina z PEFA (oba soubory stahuje 12_energie_pefa.R). Rafinerie (C19) se přičítají k chemii (C20):
+# v národních účtech (SUT – jmenovatel) i v kompenzaci (Unipetrol RPA) jsou rafinerie v chemii, PEFA je vede v C19.
+elec <- bind_rows(es_read("env_ac_pefasu_all") %>% filter(nace_r2 != "C19"), es_read("env_ac_pefasu_c19_end")) %>%
+  filter(geo == "CZ", time == YEAR_ELEC, prod_nrg == "P26") %>%
+  transmute(nace = from_es(nace_r2), elec_tj = values) %>%
+  mutate(nace = if_else(nace == "C19", "C20", nace)) %>%
+  group_by(nace) %>% summarise(elec_tj = sum(elec_tj, na.rm = TRUE), .groups = "drop")
 
 # Přímé čisté náklady: (ověřené emise − bezplatné povolenky) × cena, podle zařízení
 # Horní odhad: všechna průmyslová zařízení oboru vč. energetik a elektráren podniků.
