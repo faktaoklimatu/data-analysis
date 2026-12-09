@@ -6,9 +6,13 @@
 #   a surovin pro chemii (nafta P16). HPH 2023 z nama_10_a64 (11_hph_zamestnanost.R).
 # Rafinerie (C19) se přičítají k chemii (C20): národní účty mají celý ORLEN Unipetrol RPA i s rafineriemi Litvínov
 #   a Kralupy v C20 (HPH, náklady), energetické účty PEFA vedou rafinerie v C19. Aby čitatel (energie) seděl
-#   se jmenovatelem (HPH), sčítá se C19 + C20 v PEFA i v HPH. Za C19 se bere jen koncové užití energie (USE_END),
-#   bez vstupů do přeměny (USE_TRS: ropa, biopaliva a aditiva k přimíchání, uhlí do koksovny OKK) – ty se zpracovávají,
-#   nespalují. Do „chemie“ tím přibydou i koksovna OKK a rafinerie Paramo (v C19 v obou účtech).
+#   se jmenovatelem (HPH), sčítá se C19 + C20 v PEFA i v HPH.
+#   - S12 (náročnost): i za C19 čisté užití pro energetické účely (env_ac_pefa04 NETDOM_EUSE_EP), stejně jako u všech oborů.
+#   - S13, S25 (skladba paliv): za C19 jen koncové užití (env_ac_pefasu USE_END), bez vstupů do přeměny (USE_TRS: ropa,
+#     biopaliva a aditiva k přimíchání, uhlí do koksovny OKK) – ty se zpracovávají, nespalují.
+#   - Vlastní výroba energie C19 (EPRD_DOM = celá produkce rafinerií) se nepřičítá; za C19 se dopočte jako
+#     koncové užití − suroviny − energie, aby u chemie platilo hrubé − suroviny − vlastní = energie.
+#   Do „chemie“ tím přibydou i koksovna OKK a rafinerie Paramo (v C19 v obou účtech).
 # Výstup: out/energie_narocnost_2023.csv – TJ pro energetické účely, HPH, TJ / mil. € HPH, hlavní palivo (S12)
 #         out/energie_skladba_2023.csv   – obor × skupina paliv, TJ a % (S25)
 # =============================================================================
@@ -73,7 +77,11 @@ if (stahnout(f_ep)) es_save(es_get("env_ac_pefa04", list(geo = "CZ", unit = "TJ"
                                                             nace_r2 = to_es(c("C", OBORY, "C19")), time = c(2015, YEAR_PEFA))), "env_ac_pefa04_ep")
 ep <- es_read("env_ac_pefa04_ep") %>% filter(time == YEAR_PEFA) %>%
   transmute(nace = from_es(nace_r2), indic_pefa, values) %>% pivot_wider(names_from = indic_pefa, values_from = values) %>%
-  transmute(nace, tj_energie = NETDOM_EUSE_EP, tj_suroviny = NETDOM_EUSE_NEP, tj_vlastni_vyroba = EPRD_DOM) %>%
+  transmute(nace, tj_energie = NETDOM_EUSE_EP, tj_suroviny = NETDOM_EUSE_NEP, tj_vlastni_vyroba = EPRD_DOM)
+# C19: vlastní výroba = dopočet ke koncovému užití (viz hlavička), ne celá produkce rafinerií
+hrube_c19 <- es_read("env_ac_pefasu_c19_end") %>% filter(prod_nrg %in% c("P00", "R00")) %>% pull(values) %>% sum(na.rm = TRUE)
+ep <- ep %>%
+  mutate(tj_vlastni_vyroba = if_else(nace == "C19", hrube_c19 - tj_suroviny - tj_energie, tj_vlastni_vyroba)) %>%
   k_chemii()
 
 narocnost <- celkem %>% rename(tj_hrube = tj_celkem) %>% inner_join(ep, by = "nace") %>%

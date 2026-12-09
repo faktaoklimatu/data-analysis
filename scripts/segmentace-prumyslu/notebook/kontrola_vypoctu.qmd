@@ -431,7 +431,7 @@ se ale může prohodit. Na slajd patří poznámka „energie chemie 11–20 % p
 - Počítá se jen energie pro **energetické účely**: bez surovin (nafta a plyn pro chemii) a bez energie, kterou si obor sám vyrobí (plyny z koksoven a vysokých pecí, černý louh v papírnách).
 - Koks ve vysoké peci Eurostat počítá jako energii; varianta bez uhlí a koksu je níže.
 - **Hlavní palivo** = palivo s největším podílem na užité energii oboru (S25).
-- **Chemie = chemie a rafinerie (C19 + C20).** Národní účty mají rafinerie Litvínov a Kralupy v chemii (celý ORLEN Unipetrol RPA je v C20), energetické účty PEFA v C19. Sčítáme proto C19 + C20 v energii i v HPH; za rafinerie jen koncové užití energie (bez ropy, biopaliv a aditiv k přimíchání a uhlí do koksovny, které se zpracovávají). Patří sem tak i koksovna OKK a rafinerie Paramo.
+- **Chemie = chemie a rafinerie (C19 + C20).** Národní účty mají rafinerie Litvínov a Kralupy v chemii (celý ORLEN Unipetrol RPA je v C20), energetické účty PEFA v C19. Sčítáme proto C19 + C20 v energii i v HPH; za rafinerie čisté užití pro energetické účely jako u ostatních oborů (ve skladbě paliv S13, S25 jen koncové užití – bez ropy, biopaliv a aditiv k přimíchání a uhlí do koksovny, které se zpracovávají). Vlastní výroba rafinerií je u chemie dopočet (koncové užití − suroviny − energie), ne celá jejich produkce. Patří sem tak i koksovna OKK a rafinerie Paramo.
 :::
 :::
 :::

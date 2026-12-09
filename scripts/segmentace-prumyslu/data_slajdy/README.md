@@ -64,7 +64,8 @@ EU ETS z Eurostat FIGARO 2024 (a 2015). Popis v notebooku, sekce D1–D3.
   a z databáze energetiky ČSÚ, ne podle zařazení podniků v národních účtech; rafinerie jsou v nich samostatný proces
   přeměny v C19 (celých 322 PJ ropy je v C19, chemie nemá žádnou). Aby energie seděla s HPH a náklady, přičítá se
   C19 z PEFA k chemii: v náročnosti (S12, i HPH C19), ve skladbě paliv (S13, S25) a v elektřině pro nepřímé náklady
-  ETS (S17). Za C19 se bere jen koncové užití energie (`USE_END`) – ropa, biopaliva a aditiva k přimíchání a uhlí
+  ETS (S17). V náročnosti (S12) se za C19 bere čisté užití pro energetické účely (`NETDOM_EUSE_EP`) jako u všech oborů;
+  ve skladbě paliv (S13, S25) jen koncové užití energie (`USE_END`) – ropa, biopaliva a aditiva k přimíchání a uhlí
   do koksovny se zpracovávají, nespalují. V chemii jsou tím i koksovna OKK a rafinerie Paramo (v C19 v obou účtech,
   takže konzistentně). Podíl topných olejů pro S11 (`K_C20`) zůstává jen z C20: rafinérský plyn rafinerie nekupují.
   Že PEFA řadí rafinerie do C19, vyplývá z dat; metodika ČSÚ k PEFA to výslovně neuvádí.
