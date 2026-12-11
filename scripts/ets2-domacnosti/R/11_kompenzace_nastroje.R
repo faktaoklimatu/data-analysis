@@ -342,12 +342,13 @@ write_csv(prub, file.path(OUT_DIR, "11_prubeh_platby.csv"))
 
 # --- Citlivost na čerpání (11. 12. 2026) ---
 # Výsledky výše předpokládají, že o platbu požádají všichni oprávnění. Platba ale není automatická: oprávnění musí
-# doložit hlavní zdroj vytápění. Tři kanály výplaty s různým čerpáním (PŘEDPOKLAD, rozpětí dolní–horní):
-#   dávky   příjemci dávky na bydlení / hmotné nouze (úřad práce už údaje o bydlení a topení často má)  90–100 %
-#   ČSSZ    domácnosti s důchodcem bez dávky (příplatek k důchodu, nutné doložit topení)              60–85 %
-#   ÚP      ostatní oprávnění, samostatná žádost na úřadu práce                                        30–60 %
+# doložit hlavní zdroj vytápění. Horní mez = požádají všichni (hlavní čísla). Dolní mez = rozumně optimistické
+# čerpání podle kanálu výplaty (PŘEDPOKLAD):
+#   dávky   příjemci dávky na bydlení / hmotné nouze (úřad práce už údaje o bydlení a topení často má)  100 %
+#   ČSSZ    domácnosti s důchodcem bez dávky (příplatek k důchodu, nutné doložit topení)              85 %
+#   ÚP      ostatní oprávnění, samostatná žádost na úřadu práce                                        60 %
 # Očekávané hodnoty: platba × pravděpodobnost čerpání; valorizaci důchodů dostanou všichni.
-CERPANI <- list(dolni = c(davky = 0.90, cssz = 0.60, up = 0.30), horni = c(davky = 1.00, cssz = 0.85, up = 0.60))
+CERPANI <- list(dolni = c(davky = 1.00, cssz = 0.85, up = 0.60))
 kanal <- ifelse(pop$davka_bydleni, "davky", ifelse(pop$n_duch > 0, "cssz", "up"))
 cerpani <- bind_rows(lapply(names(CERPANI), function(v) {
   u <- CERPANI[[v]][kanal]
@@ -360,6 +361,8 @@ cerpani <- bind_rows(lapply(names(CERPANI), function(v) {
   }))
   tibble(varianta = v, naklad_2028_mld = r$naklad_mld[1], naklad_2028_2032_mld = sum(r$naklad_mld),
          dosah_zranit_pct = 100 * sum((u * wz)[zz & nas_p > 0]) / sum(wz[zz]),
+         prum_zranit_kc_mesic = sum((u * nas_p * wz)[zz]) / sum(wz[zz]) / 12,
+         prum_zranit_rd_uhli_kc_mesic = sum((u * nas_p * wz)[uhl]) / sum(wz[uhl]) / 12,
          vyrovnano_zranit_prumer_pct = mean(r$vyrovnano_zranit_pct), pokryti_prum_2028_pct = r$pokryti_prum_pct[1],
          podil_opravnenych_davky_pct = 100 * sum(wz[nas_p > 0 & kanal == "davky"]) / sum(wz[nas_p > 0]),
          podil_opravnenych_cssz_pct = 100 * sum(wz[nas_p > 0 & kanal == "cssz"]) / sum(wz[nas_p > 0]),
@@ -367,6 +370,8 @@ cerpani <- bind_rows(lapply(names(CERPANI), function(v) {
 }))
 plne <- tibble(varianta = "plne", naklad_2028_mld = prub$naklad_mld[1], naklad_2028_2032_mld = sum(prub$naklad_mld),
                dosah_zranit_pct = 100 * sum(wz[zz & nas_p > 0]) / sum(wz[zz]),
+               prum_zranit_kc_mesic = sum((nas_p * wz)[zz]) / sum(wz[zz]) / 12,
+               prum_zranit_rd_uhli_kc_mesic = sum((nas_p * wz)[uhl]) / sum(wz[uhl]) / 12,
                vyrovnano_zranit_prumer_pct = mean(prub$vyrovnano_zranit_pct), pokryti_prum_2028_pct = prub$pokryti_prum_pct[1])
 cerpani <- bind_rows(plne, cerpani) |> mutate(across(where(is.double), ~ round(.x, 2)))
 cat("\nCitlivost na čerpání:\n"); print(cerpani, width = 250)

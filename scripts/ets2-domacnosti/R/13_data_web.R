@@ -463,10 +463,12 @@ financovani <- tribble(
   mutate(across(c(mld, mld_max), ~ zaokr(.x, 2)))
 stopifnot(length(cilena) == 1, length(rd_uhli_zr) == 1)
 print(financovani); write_csv(financovani, file.path(web, "financovani.csv"))
-# citlivost na čerpání platby (11_cerpani.csv): plné čerpání vs. rozpětí podle kanálu výplaty (dávky, ČSSZ, úřad práce)
+# citlivost na čerpání platby (11_cerpani.csv): horní mez = požádají všichni, dolní = rozumně optimistické čerpání podle kanálu výplaty (dávky, ČSSZ, úřad práce)
 cerp <- read_csv(file.path(OUT_DIR, "11_cerpani.csv"), show_col_types = FALSE) |>
   transmute(varianta, naklad_2028_mld = zaokr(naklad_2028_mld, 1), naklad_2028_2032_mld = zaokr(naklad_2028_2032_mld, 1),
-            dosah_zranit_pct = zaokr(dosah_zranit_pct), pokryti_prum_2028_pct = zaokr(pokryti_prum_2028_pct),
+            dosah_zranit_pct = zaokr(dosah_zranit_pct),
+            prum_zranit_kc_mesic = zaokr(prum_zranit_kc_mesic / 10) * 10, prum_zranit_rd_uhli_kc_mesic = zaokr(prum_zranit_rd_uhli_kc_mesic / 10) * 10,
+            pokryti_prum_2028_pct = zaokr(pokryti_prum_2028_pct),
             podil_opravnenych_davky_pct = zaokr(podil_opravnenych_davky_pct),
             podil_opravnenych_cssz_pct = zaokr(podil_opravnenych_cssz_pct), podil_opravnenych_up_pct = zaokr(podil_opravnenych_up_pct))
 print(cerp); write_csv(cerp, file.path(web, "cerpani.csv"))
