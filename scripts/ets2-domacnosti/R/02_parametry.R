@@ -96,11 +96,12 @@ p$KG_L <- c(benzin = 2.16, nafta = 2.52)
 # Aktuální ceny vč. DPH (výpočet a odkazy v 08_ceny_csu.R):
 #   plyn       ČSÚ DataStat CEN0101IT01, pásmo Celkem, 1. pololetí 2026
 #   hnědé uhlí ceníky uhelných skladů, říjen 2026 (kb-uhli.cz, uhli-janmaria.cz); ČSÚ cenu uhlí nezveřejňuje
-#   černé uhlí jen citlivost
+#   černé uhlí ceník uhelného skladu Jan Maria (uhli-janmaria.cz), listopad 2026: kostka 1 160, hrášek 1 150 Kč/q
+#              (kazašské; polské jen na objednávku) – jen typová domácnost (citlivost)
 #   teplo      ERÚ 2024, malé zdroje × HICP ČR teplo 2025/2024
 #   PHM        ČSÚ týdenní šetření cen PHM, průměr 52 týdnů (přepíše se z 08 níže)
 #   topný olej PŘEDPOKLAD (30 Kč/l, okrajové palivo)
-p$CENA <- c(plyn_kc_kwh = 2.433, hnede_kc_q = 680, cerne_kc_q = 870, teplo_kc_gj = 1130,
+p$CENA <- c(plyn_kc_kwh = 2.433, hnede_kc_q = 680, cerne_kc_q = 1155, teplo_kc_gj = 1130,
             benzin_kc_l = 38.64, nafta_kc_l = 39.35, lpg_kc_kg = 40.06, olej_kc_l = 30)
 # PHM: pokud existuje výstup 08_ceny_csu.R, vezmou se ceny z něj (hodnoty výše jsou záloha)
 local({
@@ -142,9 +143,10 @@ p$HRUBA_NA_CISTOU <- 0.78                                    # PŘEDPOKLAD: při
 p$BIOMASA_KC_2021 <- c(`RD plyn` = 699, `RD hnědé uhlí` = 2774, `RD hnědé uhlí + dřevo` = 4308,
                        `RD hnědé uhlí bez dřeva` = 596, `RD černé uhlí (citlivost)` = 3040,
                        `BJ plyn` = 26, `BJ dálkové teplo (zdroj v ETS2)` = 0)
-# PHM na DOMÁCNOST s autem (ne na auto; domácnost má v průměru 1,13 auta)
-p$PHM_L_DOMACNOST <- 786.6
-p$PODIL_NAFTY_DOMACNOST <- 0.439
+# PHM na DOMÁCNOST s autem (ne na auto): vážený průměr SRÚ 2023, výdaje na PHM / roční průměr cen ČSÚ
+# (výstup 09_sru_phm_typova.csv; podíl nafty z litrů benzínu a nafty)
+p$PHM_L_DOMACNOST <- 652.2
+p$PODIL_NAFTY_DOMACNOST <- 0.396
 str(p)
 # Typové domácnosti z publikovaných tabulek ČSÚ ENERGO 2021: spotřeba RD na hnědé uhlí s dřevem a bez dřeva vůči průměru
 p$POMER_UHLI_S_DREVEM  <- 0.8616                             # průměr RD hnědé + dřevo / všichni RD na hnědé

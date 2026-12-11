@@ -365,6 +365,11 @@ darci <- e %>% filter(AUTO == 1) %>% left_join(phm_hh, by = "DOMACID") %>%
          nafta_l = nafta_kc / cena_phm[["nafta"]], benzin_l = benzin_kc / cena_phm[["benzin"]],
          lpg_l = lpg_kc / cena_phm[["lpg"]],
          typ = ifelse(DUM %in% 1:2, "RD", "BD"))
+# Typová domácnost s autem (skript 03, p$PHM_L_DOMACNOST a p$PODIL_NAFTY_DOMACNOST): vážený průměr litrů ze SRÚ
+phm_typova <- darci %>% summarise(n_vzorek = n(),
+  litry_domacnost = sum((benzin_l + nafta_l + lpg_l) * PKOEFP) / sum(PKOEFP),
+  podil_nafty = sum(nafta_l * PKOEFP) / sum((benzin_l + nafta_l) * PKOEFP)) %>% mutate(across(-n_vzorek, ~ round(.x, 3)))
+write_csv(phm_typova, file.path(OUT_DIR, "09_sru_phm_typova.csv"))
 s <- s %>% mutate(typ_phm = ifelse(typ == "RD", "RD", "BD"), benzin_l = 0, nafta_l = 0, lpg_l = 0)
 for (tt in c("RD", "BD")) for (k in 1:5) {
   cil <- which(s$auto & s$typ_phm == tt & s$kvintil %in% k)
