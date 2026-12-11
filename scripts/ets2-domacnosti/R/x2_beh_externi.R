@@ -32,7 +32,7 @@ EXPORT_SOUBORY <- c(
   "11_kompenzace_nastroje.csv", "11_kompenzace_parametry.csv", "11_castky_podle_roku.csv", "11_prubeh_platby.csv",
   "11_prubeh_platby_teplo_vse.csv", "11_prubeh_paq.csv", "11_rezerva_dom_ea.csv", "11_rd_uhli_plna.csv",
   "11_prijemci_starobni.csv", "11_superdavka_narok.csv", "11_superdavka_narok_duchodce.csv",
-  "11_varianta_tuha_jednotna.csv", "11_rd_zdroj_prijem.csv",
+  "11_rd_zdroj_prijem.csv",
   # 16 – zakázané kotle
   "16_citlivost_zakazane_kotle.csv")
 

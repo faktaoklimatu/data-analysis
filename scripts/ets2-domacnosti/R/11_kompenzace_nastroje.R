@@ -12,53 +12,34 @@
 # Vše ve scénáři A a B (cena povolenky).
 #
 # Pravidla (částka vždy měsíčně):
-#   0 ideal          každé zranitelné domácnosti přesně její dopad (srovnávací strop: dokonalé cílení)
-#   1 plosne         stejná částka všem domácnostem
-#   2 decily_1_4     stejná částka domácnostem v 1.–4. decilu (cílení jen podle příjmu)
-#   3 davky_bydleni  stejná částka příjemcům dávek na bydlení (SILC 2024: příspěvek na bydlení PBYDL nebo
-#                    dávky hmotné nouze HM_NOUZE > 0) – přiblížení dnešní superdávky (v SILC podhlášeno)
-#   4 paq_pausal     příjemci dávek na bydlení: +20 % energetického paušálu (460–860 Kč podle velikosti), návrh PAQ a CVF
-#   5 decily_1_4_RD  stejná částka 1.–4. decilu v rodinných domech (příjem + typ bydlení, oboje úřad ověří)
-#   9 RD_zaklad_tuha 1.–4. decil v RD 600 Kč + RD na tuhá paliva (uhlí i dřevo) příplatek 850 Kč
-#                    (scénář A; B úměrně) – příklad do textu
-#  10 RD_tuha_taper  jako 9, ale místo ostré hranice postupné snižování (plně do 3. decilu, nula na hranici 5. decilu)
-#  11 RD_byt_plyn    10 + byty s vlastním plynovým kotlem 570 Kč (A)
-#  12 RD_byty_vse    11 + byty na teple ze zdroje v ETS2 500 Kč (A)
-#  13 pal_vlastni    nárok podle vlastního fosilního vytápění k rozhodnému dni (kap. 5.2 návrhu): RD uhlí/dřevo, RD plyn,
-#                    byt plyn; částka = průměrný dopad ETS2 na zranitelné v dané skupině (zaokrouhleno na 10 Kč), se snižováním.
-#                    Pozn.: „byt plyn“ v SILC (BD & ZDROJ_ENER 2) zahrnuje i domovní kotelny – nejdou odlišit.
-#  14 pal_vlastni_teplo  13 + byty na teple ze zdroje v ETS2 (přes adresy od dodavatele), částka stejně
-#  15 duchod_podm    jako 14, ale jen domácnostem s důchodcem (PRDUCH + NPDUCH > 0) – příplatek k důchodu
-#                    vyplácený ČSSZ, podmíněný příjmem domácnosti a palivem. Doplněk přes úřad práce pro domácnosti
-#                    bez důchodce = rozdíl 14 − 15 (14 a „15 + doplněk“ jsou tedy totéž pravidlo, liší se jen kanálem výplaty).
-#   7 paq_balik      celý návrh PAQ a CVF: sleva na poplatníka + valorizace důchodů + paušál
-#                    (sleva a důchody nejdou ze SKF)
-#   8 paq_bez_slevy  totéž bez slevy na poplatníka
-#   6 decily_1_4_pal stejná částka 1.–4. decilu, které topí uhlím/dřevem nebo plynem
-#                    (příjem + palivo – vyžaduje údaj o palivu)
-#   + varianty pal_vlastni_teplo_drevo, pal_vlastni_teplo_vse a cil_sleva_duchod (popis u definice v sekci 8)
-# Jednotná částka u 1, 2, 3, 5, 6 = průměrný dopad ETS2 na zranitelnou domácnost v daném scénáři.
+#   davky_bydleni      průměrný dopad ETS2 na zranitelnou domácnost příjemcům dávek na bydlení (SILC 2024: příspěvek
+#                      na bydlení PBYDL nebo dávky hmotné nouze HM_NOUZE > 0) – přiblížení dnešní superdávky (podhlášeno)
+#   pal_vlastni_teplo  náš návrh: nárok podle vlastního fosilního vytápění (RD na tuhá paliva, RD plyn, byt plyn,
+#                      byty na teple ze zdroje v ETS2), částka podle skupiny, se snižováním podle příjmu (taper)
+#   paq_balik          návrh PAQ a CVF, jen nové výdaje: sleva na poplatníka + paušál k dávkám na bydlení.
+#                      Valorizace důchodů není nový výdaj a přijde až 2029 -> jen v průběhu (sekce 12).
+#   cil_sleva_duchod   alternativa v textu II: stejná částka domácnostem s pracujícím nebo důchodcem, se snižováním,
+#                      rozpočet jako náš návrh
 #
 # Populace: všechny domácnosti; byty na teple rozdělené na část v ETS2 (podíl f_teplo_ets2 z 09, s nákladem na vytápění)
 # a část mimo ETS2 (zbytek váhy, jen PHM, nezranitelné) – stejně jako počty v R/09.
 #
 # Vstupy: datový rámec `s` a pomocné funkce z 09_silc_archetypy.R (není-li v prostředí, skript si 09 spustí sám);
-#   SILC soubory H a J (dávky, důchody, pracující, DOM_EA, ZIVMIN, NAKLADY, DDUCH); ../data/eru/eru_teplo_2024.csv;
+#   SILC soubory H a J (dávky, důchody, pracující, DOM_EA, ZIVMIN, NAKLADY, DDUCH); ERÚ eru_teplo_<ERU_ROK_TEPLO>.csv (z 09);
 #   parametry p$... z 02_parametry.R. ZAK_KOTLE_TIS lze nastavit před source() (citlivost v R/16).
 # Výstupy (OUT_DIR): 11_kompenzace_nastroje, 11_kompenzace_parametry, 11_prubeh_platby, 11_prubeh_platby_teplo_vse,
 #   11_prubeh_paq, 11_rezerva_dom_ea, 11_superdavka_narok, 11_superdavka_narok_duchodce, 11_prijemci_starobni,
-#   11_varianta_tuha_jednotna, 11_rd_zdroj_prijem, 11_castky_podle_roku, 11_teplo_pasma, 11_rd_uhli_plna,
-#   11_platba_p40 (vše .csv).
+#   11_rd_zdroj_prijem, 11_castky_podle_roku, 11_teplo_pasma, 11_rd_uhli_plna, 11_platba_p40 (vše .csv).
 # Spuštění: ze složky R/ po 09_silc_archetypy.R (v run_all.R ve stejném prostředí); jinak si 09 spustí sám.
 #
 # OBSAH
 #   1. Nastavení
 #   2. Dávky, důchody a pracující ze SILC
 #   3. Populace (byty na teple v ETS2 / mimo)
-#   4. RD na dřevo a biomasu: nárok na platbu
+#   4. RD na dřevo a biomasu
 #   5. Zakázané kotle (bez platby)
 #   6. Byty na teple: pásma podle emisí lokality
-#   7. Pomocné parametry: valorizace, paušál, postupné snižování (taper)
+#   7. Pomocné parametry: paušál, postupné snižování (taper)
 #   8. Vyhodnocení pravidel kompenzace (scénáře A, B)
 #   9. Kontrolní výpis
 #  10. Parametry citované v textu (B7)
@@ -67,8 +48,7 @@
 #  13. Zakázané kotle a cílená sleva: ukazatele, zápis parametrů
 #  14. Rezerva zranitelných podle pracovní aktivity
 #  15. Nárok na superdávku a příjemci se starobním důchodcem
-#  16. Varianta: jednotná částka pro RD na tuhá paliva
-#  17. Doplňkové tabulky do textu
+#  16. Doplňkové tabulky do textu
 #
 # Historie hlavních změn: 23. 11. 2026 kompenzuje se jen vytápění (bez PHM); 25. 11. platba podle hlavního zdroje;
 #   7. 12. zakázané kotle, ČNB inflace pro valorizaci, pracující z osobního souboru; 9. 12. zakázané kotle
@@ -104,24 +84,11 @@ x <- s %>% left_join(dav, by = "DOMAC_ID") %>%
 x_in <- x %>% mutate(w_pop = w, teplo_v_ets2 = archetyp == TEPLO & ut_ets2)
 pop <- x_in %>% filter(!is.na(prijem_rok), prijem_rok > 0)
 
-# ==== 4. RD na dřevo a biomasu: nárok na platbu ====
-# Každá RD domácnost na dřevo se rozdělí na řádek s nárokem (váha w * DREVO_NAROK) a bez nároku (zbytek).
-# Dnes DREVO_NAROK = 1: nárok mají všechny (úřad palivo nepozná). Níže historie úvahy.
-# Domy na dřevo s ručním kotlem (7. 12. 2026): kontrola kotle odliší jen kotle, které uhlí spálit neumí (automatické
-# na pelety, zplyňovací jen na dřevo). Ostatní RD na dřevo a biomasu nejde z platby vyřadit a dostanou částku pro uhlí.
-# Podíl nevyřaditelných: ruční prohořívací a odhořívací kotle na biomasu 225 z 354 tis. (Lyčka, TZB-info 2023). Horní mez DREVO_NAROK_MAX: vyřadit jdou jen automatické (320 z 354 tis.). Každá RD domácnost na dřevo
-# se rozdělí na dva řádky s vahami w * P (dostane platbu) a w * (1 - P); součty vah se nemění, počty ve vzorku
-# počítat přes n_distinct(DOMAC_ID).
-# Od 10. 12. 2026 jednotná částka pro všechny RD s kotlem na tuhá paliva (viz CASTKA_TUHA): úřad nepozná palivo ani podle
-# typu kotle (automatické i zplyňovací kotle pálí i uhlí) -> nárok mají všechny RD na dřevo a biomasu.
-DREVO_NAROK <- as.numeric(Sys.getenv("ETS2_DREVO_NAROK", 1))
-DREVO_NAROK_MAX <- 1
-pop$drevo_narok <- FALSE
-dr <- pop$typ == "RD" & pop$ZDROJ_ENER %in% 4
-pop <- bind_rows(pop[!dr, ],
-                 pop[dr, ] %>% mutate(w_pop = w_pop * DREVO_NAROK, drevo_narok = TRUE),
-                 pop[dr, ] %>% mutate(w_pop = w_pop * (1 - DREVO_NAROK)))
-cat("RD na dřevo s nárokem (podíl", round(DREVO_NAROK, 3), "):", round(sum(pop$w_pop[pop$drevo_narok]) / 1000), "tis.\n")
+# ==== 4. RD na dřevo a biomasu ====
+# Úřad nepozná, co se v kotli pálí (i automatické a zplyňovací kotle pálí uhlí) -> RD s hlavním zdrojem dřevo
+# a biomasa (ZDROJ_ENER 4) mají nárok na stejnou částku jako RD na uhlí (jednotná částka pro tuhá paliva).
+pop$drevo_narok <- pop$typ == "RD" & pop$ZDROJ_ENER %in% 4
+cat("RD na dřevo a biomasu s nárokem:", round(sum(pop$w_pop[pop$drevo_narok]) / 1000), "tis.\n")
 
 # ==== 5. Zakázané kotle (bez platby) ====
 # Řádky RD na uhlí a na dřevo se dále rozdělí na podíl se zakázaným kotlem (zakazany = TRUE, bez platby) a zbytek.
@@ -138,7 +105,7 @@ ZK <- ZAK_KOTLE_TIS / 316
 zak_uhli  <- ZK * (196 * 38 / 197 + 120 * 154 / 220)            # tis. zakázaných kotlů na uhlí
 zak_bio   <- ZK * (196 * 159 / 197 + 120 * 66 / 220)            # tis. zakázaných kotlů na biomasu
 ZAKAZ_UHLI  <- zak_uhli / 313                                   # podíl ze všech kotlů na uhlí
-ZAKAZ_DREVO <- zak_bio / 354                                    # podíl ze všech kotlů na biomasu (nárok mají všechny, 10. 12. 2026)
+ZAKAZ_DREVO <- zak_bio / 354                                    # podíl ze všech kotlů na biomasu
 pop$zakazany <- FALSE
 f_z <- ifelse(pop$drevo_narok, ZAKAZ_DREVO, ifelse(pop$archetyp == "RD uhlí", ZAKAZ_UHLI, 0))
 tz <- f_z > 0
@@ -148,14 +115,14 @@ pop <- bind_rows(pop[!tz, ],
 cat("Zakázané kotle (bez platby):", round(sum(pop$w_pop[pop$zakazany]) / 1000), "tis. domácností\n")
 
 # ==== 6. Byty na teple: pásma podle emisí lokality ====
-# Byty na teple ze zdroje v ETS2 ve dvou pásmech podle emisí lokality (od 10. 12. 2026): ERÚ, výsledné ceny tepla 2024,
+# Byty na teple ze zdroje v ETS2 ve dvou pásmech podle emisí lokality: ERÚ, výsledné ceny tepla (rok jako v 09),
 # podíl paliv za cenovou lokalitu. Malé zdroje (do 20 MWt, dodávka nejvýš výkon × 3 000 h) s uhlím + plynem >= 50 %:
 # pásmo uhlí (uhlí >= 50 %) a pásmo plyn a smíšené. Emisní faktor tepla jako v 09. Částka pásma = průměrné zdražení
 # tepla zranitelných × EF pásma / EF celého výběru. Byt z SILC nejde přiřadit k lokalitě -> řádky bytů na teple v ETS2
 # rozdělené vahami podle podílu tepla pásem (předpoklad stejné spotřeby na byt). Výtopny hlavně na biomase (uhlí + plyn
 # < 50 %) zůstávají mimo: ETS2 by jejich teplo zdražilo asi o 20 Kč měsíčně (11_teplo_pasma.csv).
 zaokr10 <- function(x) floor(x / 10 + 0.5) * 10
-e_t <- read_csv(file.path("..", "data", "eru", "eru_teplo_2024.csv"), show_col_types = FALSE)
+e_t <- read_csv(file.path(ERU_DIR, paste0("eru_teplo_", ERU_ROK_TEPLO, ".csv")), show_col_types = FALSE)   # rok jako v 09
 gj_t <- rowSums(e_t[grep("_mnozstvi_gj$", names(e_t))], na.rm = TRUE)
 u_t <- coalesce(e_t$uhli_pct, 0); pl_t <- coalesce(e_t$plyn_pct, 0)
 maly <- !is.na(e_t$vykon_mwt) & e_t$vykon_mwt <= 20 & gj_t <= e_t$vykon_mwt * 3.6 * 3000
@@ -175,13 +142,8 @@ pop <- bind_rows(pop[!tt, ],
 cat("Byty na teple z uhelné výtopny (podíl", round(PODIL_TEPLO_UHLI, 3), "):",
     round(sum(pop$w_pop[pop$teplo_uhli]) / 1000), "tis.\n")
 
-# ==== 7. Pomocné parametry: valorizace, paušál, postupné snižování (taper) ====
-
-# valorizace: PAQ 5,54 mld. Kč/rok; SILC počítá všechny důchodce (PRDUCH + NPDUCH, 2,7 mil.) -> částka kalibrovaná na stejný úhrn
-DUCH_KC <- 5.54e9 / 12 /
-  sum((coalesce(num(dav$n_duch), 0))[match(pop$DOMAC_ID, dav$DOMAC_ID)] * pop$w_pop)
+# ==== 7. Pomocné parametry: paušál, postupné snižování (taper) ====
 pausal <- function(n) c(2300, 2800, 3300, 3800, 4300)[pmin(pmax(n, 1), 5)]   # Kč/měsíc, zákon 151/2025 Sb.
-pal_ets2 <- pop$archetyp %in% c("RD uhlí", "RD plyn", "byt plyn") | (pop$ZDROJ_ENER %in% c(2, 3))
 
 # postupné snižování (taper): plná platba do horní hranice 3. decilu ekvivalizovaného příjmu (příjem / SJ;
 # před C8 příjem / odmocnina z počtu osob), pak lineárně k nule na horní hranici 5. decilu -> žádný skok na hranici nároku
@@ -205,8 +167,7 @@ vyhodnot <- function(sc) {
   dopad <- pop[[paste0(sc, "_vytapeni")]]   # Kč/rok; jen vytápění, PHM se nekompenzují (od 23. 11. 2026)
   z <- pop$zranitelne; wt <- pop$w_pop
   prum_z <- sum(dopad[z] * wt[z]) / sum(wt[z])               # průměrný dopad na zranitelnou domácnost, Kč/rok
-  d14 <- pop$decil %in% 1:4
-  # částky pro 13/14: průměrný dopad na zranitelné ve skupině, Kč/rok (zaokrouhleno na 10 Kč měsíčně)
+  # částky pro náš návrh: průměrný dopad na zranitelné ve skupině, Kč/rok (zaokrouhleno na 10 Kč měsíčně)
   skup_pal <- ifelse(pop$teplo_uhli, "teplo uhlí",
                      ifelse(pop$teplo_v_ets2, "teplo",
                             ifelse(pop$archetyp %in% c("RD uhlí", "RD plyn", "byt plyn"), pop$archetyp, NA)))
@@ -235,60 +196,20 @@ vyhodnot <- function(sc) {
   pl_pal <- ifelse(pop$drevo_narok, cast_pal["RD uhlí"], pl_pal)   # RD na dřevo a biomasu: stejná částka jako uhlí
   pl_pal <- ifelse(pop$zakazany, 0, pl_pal)   # zakázaný kotel: bez platby, přednostně výměna
   pravidla <- list(
-    ideal          = ifelse(z, dopad, 0),
-    plosne         = rep(prum_z, nrow(pop)),
-    decily_1_4     = ifelse(d14, prum_z, 0),
-    davky_bydleni  = ifelse(pop$davka_bydleni, prum_z, 0),
-    paq_pausal     = ifelse(pop$davka_bydleni, 0.2 * pausal(pop$osoby) * 12, 0),
-    decily_1_4_RD  = ifelse(d14 & pop$typ == "RD", prum_z, 0),
-    decily_1_4_pal = ifelse(d14 & pal_ets2, prum_z, 0),
-    # příklad do textu: základ pro 1.–4. decil v RD + příplatek RD na tuhá paliva (uhlí i dřevo, nárok k rozhodnému dni);
-    # historická pravidla (říjen 2026): částky 600 + 850 Kč/měsíc odvozené od tehdejšího průměrného dopadu 779 Kč;
-    # teď se jen škálují poměrem k aktuálnímu prum_z, slouží ke srovnání, hlavní návrh je pal_vlastni_teplo
-    RD_zaklad_tuha = ifelse(d14 & pop$typ == "RD", prum_z * 600 / 779, 0) +
-                     ifelse(d14 & pop$archetyp == "RD uhlí", prum_z * 850 / 779, 0),
-    # totéž s postupným snižováním místo ostré hranice 4. decilu
-    RD_tuha_taper  = taper * (ifelse(pop$typ == "RD", prum_z * 600 / 779, 0) +
-                              ifelse(pop$archetyp == "RD uhlí", prum_z * 850 / 779, 0)),
-    # + byty s vlastním plynovým kotlem (ověření přes odběrné místo plynu): 570 Kč (A), se snižováním
-    RD_byt_plyn    = taper * (ifelse(pop$typ == "RD", prum_z * 600 / 779, 0) +
-                              ifelse(pop$archetyp == "RD uhlí", prum_z * 850 / 779, 0) +
-                              ifelse(pop$archetyp == "byt plyn", prum_z * 570 / 779, 0)),
-    # + byty na teple ze zdroje v ETS2 (ověření přes dodavatele tepla): 500 Kč (A), se snižováním
-    RD_byty_vse    = taper * (ifelse(pop$typ == "RD", prum_z * 600 / 779, 0) +
-                              ifelse(pop$archetyp == "RD uhlí", prum_z * 850 / 779, 0) +
-                              ifelse(pop$archetyp == "byt plyn", prum_z * 570 / 779, 0) +
-                              ifelse(pop$teplo_v_ets2, prum_z * 500 / 779, 0)),
-    # nárok podle vlastního fosilního vytápění k rozhodnému dni (plyn přes odběrné místo, tuhá paliva přes kontrolu kotle)
-    pal_vlastni       = taper * ifelse(skup_pal %in% c("RD uhlí", "RD plyn", "byt plyn"), pl_pal, 0),
+    davky_bydleni     = ifelse(pop$davka_bydleni, prum_z, 0),
     pal_vlastni_teplo = taper * pl_pal,
-    # B1: doklad o kontrole kotle na tuhá paliva neodliší uhlí od dřeva -> horní mez: částku pro uhlí
-    # dostanou i rodinné domy s hlavním zdrojem dřevo a biomasa (ZDROJ_ENER 4, vč. pelet)
-    pal_vlastni_teplo_drevo = taper * (!pop$zakazany) *
-      ifelse(pop$typ == "RD" & pop$ZDROJ_ENER %in% 4, cast_pal["RD uhlí"], pl_pal),
-    # varianta: stejná částka všem bytům na dálkovém teple (i ze zdroje v ETS1, kde ETS2 topení nezdraží)
-    pal_vlastni_teplo_vse = taper * ifelse(pop$archetyp %in% c(TEPLO, TEPLO_ETS1), cast_pal["teplo"], pl_pal),
-    duchod_podm       = taper * pl_pal * (pop$n_duch > 0),
-    # celý balík PAQ a CVF (s. 24–28): sleva na poplatníka +1 200 Kč/rok každé pracující osobě (n_prac),
-    # valorizace důchodů (úhrn 5,54 mld. Kč jako PAQ, rozložený na všechny důchodce v SILC),
-    # paušál +20 % příjemcům dávek na bydlení
-    paq_balik      = pop$n_prac * 1200 + pop$n_duch * DUCH_KC * 12 +
-                     ifelse(pop$davka_bydleni, 0.2 * pausal(pop$osoby) * 12, 0),
-    paq_bez_slevy  = pop$n_duch * DUCH_KC * 12 + ifelse(pop$davka_bydleni, 0.2 * pausal(pop$osoby) * 12, 0),
-    # alternativa v textu II: cílená sleva na poplatníka + příplatek k důchodu, stejná částka na domácnost
-    # s pracujícím nebo důchodcem, stejné snižování podle příjmu (taper), bez ohledu na palivo,
-    # rozpočet jako naše platba v plné výši (pal_vlastni_teplo)
-    cil_sleva_duchod = taper * ((pop$n_prac + pop$n_duch) > 0) *
+    # PAQ a CVF (s. 24–28), nové výdaje: sleva na poplatníka +1 200 Kč/rok každé pracující osobě (n_prac)
+    # a paušál +20 % příjemcům dávek na bydlení. Valorizace důchodů jen v průběhu (sekce 12).
+    paq_balik         = pop$n_prac * 1200 + ifelse(pop$davka_bydleni, 0.2 * pausal(pop$osoby) * 12, 0),
+    # cílená sleva na poplatníka + příplatek k důchodu: stejná částka na domácnost s pracujícím nebo důchodcem,
+    # stejné snižování podle příjmu, bez ohledu na palivo, rozpočet jako náš návrh
+    cil_sleva_duchod  = taper * ((pop$n_prac + pop$n_duch) > 0) *
       KC_OSOBA_CIL(sum(taper * pl_pal * wt), sum(taper * ((pop$n_prac + pop$n_duch) > 0) * wt)))
   # ukazatele pro každé pravidlo (castka_kc_mesic = NA u pravidel s proměnnou částkou)
   bind_rows(lapply(names(pravidla), function(nm) {
     pl <- pravidla[[nm]]
     tibble(scenar = sc, pravidlo = nm,
-           castka_kc_mesic = round(ifelse(nm %in% c("ideal", "paq_pausal", "paq_balik", "paq_bez_slevy",
-                                                    "RD_zaklad_tuha", "RD_tuha_taper", "RD_byt_plyn", "RD_byty_vse",
-                                                    "pal_vlastni", "pal_vlastni_teplo", "pal_vlastni_teplo_drevo",
-                                                    "pal_vlastni_teplo_vse", "duchod_podm"),
-                                          NA, prum_z / 12)),
+           castka_kc_mesic = round(ifelse(nm %in% c("paq_balik", "pal_vlastni_teplo"), NA, prum_z / 12)),
            prijemci_tis = round(sum(wt[pl > 0]) / 1000),
            prijemci_zranit_tis = round(sum(wt[pl > 0 & z]) / 1000),   # překryv oprávněných a zranitelných
            prijemci_osob_tis = round(sum((wt * pop$osoby)[pl > 0]) / 1000),
@@ -400,13 +321,7 @@ prub <- prubeh(nas_p)
 # základ grafu kompenzace
 param <- bind_rows(param, tibble(ukazatel = "zatez1_bez_platby_tis",
                                  hodnota = round(sum(wz[zz & dop >= 0.01 * pop$prijem_rok]) / 1000, 2)))
-# varianty nákladu: jen uhlí (RD na dřevo všechny vyřazené) a horní mez (vyřadit jdou jen automatické kotle)
-prub_dr <- function(k) sapply(names(PRUBEH_P), function(r) {
-  pl <- pmax(0, PRUBEH_P[[r]] * nas_p - val * (as.numeric(r) >= 2029)); sum((pl * wz)[pop$drevo_narok]) / 1e9 })
-drevo_rok <- prub_dr()
-prub <- prub %>% mutate(naklad_jen_uhli_mld = naklad_mld - drevo_rok,
-                        naklad_horni_mld = naklad_mld + drevo_rok * (DREVO_NAROK_MAX / DREVO_NAROK - 1))
-# varianta „teplo z ETS2 i ETS1“: stejná částka všem bytům na dálkovém teple (pro graf v čase)
+# varianta „teplo z ETS2 i ETS1“ (čte 13_data_web.R): stejná částka všem bytům na dálkovém teple
 nas_vse <- ifelse(pop$archetyp %in% c(TEPLO, TEPLO_ETS1), taper * CASTKY$A["teplo"] * 12, nas_p)
 prub_vse <- prubeh(nas_vse)
 cat("\nPrůběh – varianta teplo z ETS2 i ETS1:\n"); print(prub_vse |> mutate(across(where(is.numeric), ~ round(.x, 2))))
@@ -416,15 +331,11 @@ cat("\nPrůběh platby s odečtem valorizace:\n"); print(prub |> mutate(across(w
 param <- bind_rows(param,
   tibble(ukazatel = c("valorizace_prum_kc_mesic_opravneni_s_duchodcem", "opravneni_s_duchodcem_tis",
                       paste0("naklad_", prub$rok, "_mld"), "naklad_2028_2032_mld", "naklad_2028_2032_bez_odectu_mld",
-                      "naklad_2028_horni_mld", "naklad_2028_2032_horni_mld", "naklad_2028_jen_uhli_mld",
-                      "naklad_2028_2032_jen_uhli_mld",
-                      "rd_drevo_s_narokem_tis", "rd_drevo_s_narokem_podil",
+                      "rd_drevo_s_narokem_tis",
                       paste0("vyrovnano_zranit_", prub$rok, "_pct"), "vyrovnano_zranit_prumer_2028_2032_pct"),
          hodnota = c(sum((val * wz)[k_d]) / sum(wz[k_d]) / 12, sum(wz[k_d]) / 1000,
                      prub$naklad_mld, sum(prub$naklad_mld), sum(prub$naklad_bez_odectu_mld),
-                     prub$naklad_horni_mld[1], sum(prub$naklad_horni_mld), prub$naklad_jen_uhli_mld[1],
-                     sum(prub$naklad_jen_uhli_mld),
-                     sum(wz[pop$drevo_narok & taper > 0]) / 1000, DREVO_NAROK,
+                     sum(wz[pop$drevo_narok & taper > 0]) / 1000,
                      prub$vyrovnano_zranit_pct, mean(prub$vyrovnano_zranit_pct))) |> mutate(hodnota = round(hodnota, 2)))
 write_csv(prub, file.path(OUT_DIR, "11_prubeh_platby.csv"))
 
@@ -479,9 +390,12 @@ param <- bind_rows(param, tibble(
               100 * sum((cil * wz)[zz]) / sum((dop * wz)[zz]), 100 * sum((cil * wz)[uhl]) / sum((dop * wz)[uhl]),
               100 * sum((cil * wz)[is.na(skup_p)]) / sum(cil * wz), nasobek,
               100 * sum(wz[zz & bez_pd]) / sum(wz[zz]), 100 * sum(wz[zz & bez_pd & nas_A > 0]) / sum(wz[zz & nas_A > 0]),
-              vysl$pokryti_zranit[vysl$scenar == "A" & vysl$pravidlo == "paq_balik"])) |> mutate(hodnota = round(hodnota, 2)))
-write_csv(param, file.path(OUT_DIR, "11_kompenzace_parametry.csv")); print(param, n = 40)
-
+              prub_paq$dosah_zranit_pct[prub_paq$rok == 2029])) |> mutate(hodnota = round(hodnota, 2)))   # PAQ od 2029 i s valorizací
+# průměrné zdražení hlavního zdroje u RD na tuhá paliva v plném nároku (taper = 1), do textu II vedle zranitelných
+tuha_pl <- pop$typ == "RD" & pop$ZDROJ_ENER %in% c(3, 4) & taper == 1
+param <- bind_rows(param, tibble(ukazatel = "zdrazeni_A_RD_tuha_plny_narok_kc_mesic",
+  hodnota = round(sum((ifelse(pop$ZDROJ_ENER %in% 3, pop$A_uhli, 0) * wz)[tuha_pl]) / sum(wz[tuha_pl]) / 12, -1)))
+write_csv(param, file.path(OUT_DIR, "11_kompenzace_parametry.csv")); print(param, n = 60)
 
 # ==== 14. Rezerva zranitelných podle pracovní aktivity ====
 # Kolik zranitelných si nemůže dovolit neočekávaný výdaj, podle DOM_EA (graf rezerva v textu I).
@@ -530,38 +444,7 @@ write_csv(tibble(ukazatel = c("prijemci_tis", "prijemci_starobni_tis", "prijemci
                                    100 * sum(wz[prij & st_pr$starobni]) / sum(wz[prij])), 1)),
           file.path(OUT_DIR, "11_prijemci_starobni.csv"))
 
-# ==== 16. Varianta: jednotná částka pro RD na tuhá paliva ====
-# Úřad nepozná, co se v kotli pálí (třetina domácností s kotlem pálí uhlí i biomasu, automaty i zplyňovací kotle
-# pálí i uhlí).
-# Všechny RD s hlavním zdrojem uhlí nebo biomasa (ZDROJ_ENER 3, 4) s legálním kotlem dostanou stejnou částku.
-# Výše: průměrné zdražení hlavního zdroje (uhlí; u biomasy 0) u RD na tuhá paliva v plném nároku (taper = 1),
-# varianta: jen u zranitelných. Ostatní skupiny (plyn, teplo) beze změny.
-tuha <- pop$typ == "RD" & pop$ZDROJ_ENER %in% c(3, 4)
-hl_A <- ifelse(pop$ZDROJ_ENER %in% 3, pop$A_uhli, 0)
-k_pl <- tuha & taper == 1
-CASTKA_TUHA   <- round(sum((hl_A * wz)[k_pl]) / sum(wz[k_pl]) / 12, -1)
-CASTKA_TUHA_Z <- round(sum((hl_A * wz)[k_pl & zz]) / sum(wz[k_pl & zz]) / 12, -1)
-var_tuha <- function(castka) {
-  nas <- ifelse(tuha, taper * (!pop$zakazany) * castka * 12, nas_p)
-  pr <- prubeh(nas)
-  tibble(castka_kc_mesic = castka, naklad_2028_mld = pr$naklad_mld[1], naklad_2028_2032_mld = sum(pr$naklad_mld),
-         pokryti_typ_2028_pct = pr$pokryti_typ_pct[1], pokryti_typ_prumer_pct = mean(pr$pokryti_typ_pct),
-         vyrovnano_rd_uhli_2028_pct = pr$vyrovnano_rd_uhli_pct[1],
-         prijemci_tuha_tis = sum(wz[tuha & nas > 0]) / 1000, prijemci_tuha_zranit_tis = sum(wz[tuha & zz & nas > 0]) / 1000)
-}
-tuha_var <- bind_rows(
-  tibble(varianta = "hlavní: jednotná 500 Kč", castka_kc_mesic = CASTKY$A[["RD uhlí"]],
-         naklad_2028_mld = prub$naklad_mld[1], naklad_2028_2032_mld = sum(prub$naklad_mld),
-         pokryti_typ_2028_pct = prub$pokryti_typ_pct[1], pokryti_typ_prumer_pct = mean(prub$pokryti_typ_pct),
-         vyrovnano_rd_uhli_2028_pct = prub$vyrovnano_rd_uhli_pct[1],
-         prijemci_tuha_tis = sum(wz[tuha & nas_p > 0]) / 1000, prijemci_tuha_zranit_tis = sum(wz[tuha & zz & nas_p > 0]) / 1000),
-  var_tuha(CASTKA_TUHA) |> mutate(varianta = "jednotná, průměr RD na tuhá paliva v plném nároku", .before = 1),
-  var_tuha(CASTKA_TUHA_Z) |> mutate(varianta = "jednotná, průměr zranitelných RD na tuhá paliva", .before = 1)) |>
-  mutate(across(where(is.double), ~ round(.x, 2)))
-print(tuha_var, width = 250); write_csv(tuha_var, file.path(OUT_DIR, "11_varianta_tuha_jednotna.csv"))
-
-
-# ==== 17. Doplňkové tabulky do textu ====
+# ==== 16. Doplňkové tabulky do textu ====
 
 # Příjem domácností v RD podle hlavního zdroje vytápění: topí dřevem spíš chudší než plynem či TČ?
 # Rozdělení řádků (dřevo, zakázané kotle) nemění součty vah -> vážené podíly platí.
