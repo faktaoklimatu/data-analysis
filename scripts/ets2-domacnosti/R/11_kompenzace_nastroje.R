@@ -29,7 +29,8 @@
 #   parametry p$... z 02_parametry.R. ZAK_KOTLE_TIS lze nastavit před source() (citlivost v R/16).
 # Výstupy (OUT_DIR): 11_kompenzace_nastroje, 11_kompenzace_parametry, 11_prubeh_platby, 11_prubeh_platby_teplo_vse,
 #   11_prubeh_paq, 11_rezerva_dom_ea, 11_superdavka_narok, 11_superdavka_narok_duchodce, 11_prijemci_starobni,
-#   11_rd_zdroj_prijem, 11_castky_podle_roku, 11_teplo_pasma, 11_rd_uhli_plna, 11_platba_p40 (vše .csv).
+#   11_rd_zdroj_prijem, 11_castky_podle_roku, 11_teplo_pasma, 11_rd_uhli_plna, 11_platba_p40,
+#   11_cerpani (vše .csv).
 # Spuštění: ze složky R/ po 09_silc_archetypy.R (v run_all.R ve stejném prostředí); jinak si 09 spustí sám.
 #
 # OBSAH
@@ -338,6 +339,38 @@ param <- bind_rows(param,
                      sum(wz[pop$drevo_narok & taper > 0]) / 1000,
                      prub$vyrovnano_zranit_pct, mean(prub$vyrovnano_zranit_pct))) |> mutate(hodnota = round(hodnota, 2)))
 write_csv(prub, file.path(OUT_DIR, "11_prubeh_platby.csv"))
+
+# --- Citlivost na čerpání (11. 12. 2026) ---
+# Výsledky výše předpokládají, že o platbu požádají všichni oprávnění. Platba ale není automatická: oprávnění musí
+# doložit hlavní zdroj vytápění. Tři kanály výplaty s různým čerpáním (PŘEDPOKLAD, rozpětí dolní–horní):
+#   dávky   příjemci dávky na bydlení / hmotné nouze (úřad práce už údaje o bydlení a topení často má)  90–100 %
+#   ČSSZ    domácnosti s důchodcem bez dávky (příplatek k důchodu, nutné doložit topení)              60–85 %
+#   ÚP      ostatní oprávnění, samostatná žádost na úřadu práce                                        30–60 %
+# Očekávané hodnoty: platba × pravděpodobnost čerpání; valorizaci důchodů dostanou všichni.
+CERPANI <- list(dolni = c(davky = 0.90, cssz = 0.60, up = 0.30), horni = c(davky = 1.00, cssz = 0.85, up = 0.60))
+kanal <- ifelse(pop$davka_bydleni, "davky", ifelse(pop$n_duch > 0, "cssz", "up"))
+cerpani <- bind_rows(lapply(names(CERPANI), function(v) {
+  u <- CERPANI[[v]][kanal]
+  r <- bind_rows(lapply(names(PRUBEH_P), function(rr) {
+    od <- as.numeric(rr) >= 2029
+    pl <- u * pmax(0, PRUBEH_P[[rr]] * nas_p - val * od); komp <- pl + val * od
+    tibble(rok = as.integer(rr), naklad_mld = sum(pl * wz) / 1e9,
+           vyrovnano_zranit_pct = 100 * sum((pmin(komp, dop) * wz)[zz]) / sum((dop * wz)[zz]),
+           pokryti_prum_pct = 100 * sum((komp * wz)[zz]) / sum((dop * wz)[zz]))
+  }))
+  tibble(varianta = v, naklad_2028_mld = r$naklad_mld[1], naklad_2028_2032_mld = sum(r$naklad_mld),
+         dosah_zranit_pct = 100 * sum((u * wz)[zz & nas_p > 0]) / sum(wz[zz]),
+         vyrovnano_zranit_prumer_pct = mean(r$vyrovnano_zranit_pct), pokryti_prum_2028_pct = r$pokryti_prum_pct[1],
+         podil_opravnenych_davky_pct = 100 * sum(wz[nas_p > 0 & kanal == "davky"]) / sum(wz[nas_p > 0]),
+         podil_opravnenych_cssz_pct = 100 * sum(wz[nas_p > 0 & kanal == "cssz"]) / sum(wz[nas_p > 0]),
+         podil_opravnenych_up_pct = 100 * sum(wz[nas_p > 0 & kanal == "up"]) / sum(wz[nas_p > 0]))
+}))
+plne <- tibble(varianta = "plne", naklad_2028_mld = prub$naklad_mld[1], naklad_2028_2032_mld = sum(prub$naklad_mld),
+               dosah_zranit_pct = 100 * sum(wz[zz & nas_p > 0]) / sum(wz[zz]),
+               vyrovnano_zranit_prumer_pct = mean(prub$vyrovnano_zranit_pct), pokryti_prum_2028_pct = prub$pokryti_prum_pct[1])
+cerpani <- bind_rows(plne, cerpani) |> mutate(across(where(is.double), ~ round(.x, 2)))
+cat("\nCitlivost na čerpání:\n"); print(cerpani, width = 250)
+write_csv(cerpani, file.path(OUT_DIR, "11_cerpani.csv"))
 
 # ==== 12. Průběh návrhu PAQ a CVF 2028–2032 ====
 # Valorizace důchodů v návrhu PAQ není nové opatření, ale automatická valorizace o inflaci vyvolanou ETS2 (PAQ-CVF 2026, s. 19).

@@ -11,6 +11,7 @@
 #   energie_kaskada.csv      primární, konečná a užitečná energie domácností (prototyp, text I)
 #   emise_domacnosti.csv     emise CO2 ze spotřeby energie domácností podle zdroje (prototyp, text I)
 #   financovani.csv          kolik by přišlo z fondu a kolik by stála pomoc (text II)
+#   cerpani.csv              citlivost na čerpání platby (text II)
 #   prubeh_platby.csv        náklad cílené platby po letech 2028–2032 (text II)
 
 if (!exists("WEB_DIR")) source("00_setup.R")
@@ -462,6 +463,13 @@ financovani <- tribble(
   mutate(across(c(mld, mld_max), ~ zaokr(.x, 2)))
 stopifnot(length(cilena) == 1, length(rd_uhli_zr) == 1)
 print(financovani); write_csv(financovani, file.path(web, "financovani.csv"))
+# citlivost na čerpání platby (11_cerpani.csv): plné čerpání vs. rozpětí podle kanálu výplaty (dávky, ČSSZ, úřad práce)
+cerp <- read_csv(file.path(OUT_DIR, "11_cerpani.csv"), show_col_types = FALSE) |>
+  transmute(varianta, naklad_2028_mld = zaokr(naklad_2028_mld, 1), naklad_2028_2032_mld = zaokr(naklad_2028_2032_mld, 1),
+            dosah_zranit_pct = zaokr(dosah_zranit_pct), pokryti_prum_2028_pct = zaokr(pokryti_prum_2028_pct),
+            podil_opravnenych_davky_pct = zaokr(podil_opravnenych_davky_pct),
+            podil_opravnenych_cssz_pct = zaokr(podil_opravnenych_cssz_pct), podil_opravnenych_up_pct = zaokr(podil_opravnenych_up_pct))
+print(cerp); write_csv(cerp, file.path(web, "cerpani.csv"))
 # Průběh cílené platby po letech (text II, graf-prubeh, 7. 12. 2026): náklad z 11 (vč. snížení o valorizaci od 2029) a výše proti plné
 prubeh <- tibble(rok = 2028:2032, vyse_pct = 100 * PRUBEH, naklad_mld = zaokr(plat_rok, 1))
 print(prubeh); write_csv(prubeh, file.path(web, "prubeh_platby.csv"))
