@@ -416,8 +416,22 @@ skf <- SKF_MLD / SKF_LET
 pruvodci <- PRUVODCI * PRUVODCE_KC / 1e9
 # pohled „obdobi“: fond za celé období 2026–2032, opatření za léta ETS2 v období fondu (2028–2032, VYMENA_LET);
 # platba s postupným snižováním (PRUBEH), stejně v řádcích pomoc/cilena i platba/celkem
+# DPH z ETS2 placená domácnostmi (příjem státního rozpočtu mimo fond): rozdíl plateb domácností s DPH a bez DPH
+# z mikrosimulace pro rok 2028 (09_b4_platby_domacnosti.csv, scénář A; vytápění 21 % a teplo 12 %, PHM 21 %),
+# na 2028–2032 stejným vývojem emisí jako tok peněz níže (budovy p$EM_TREND, doprava beze změny, reakce na cenu).
+# Firmy a OSVČ plátci si DPH odečtou, proto jen domácnosti.
+b4 <- read_csv(file.path(OUT_DIR, "09_b4_platby_domacnosti.csv"), show_col_types = FALSE) |> filter(scenar == "A")
+dph_phm <- b4$phm_mld * (1 - 1 / p$VAT[["std"]])
+dph_vyt <- b4$celkem_mld - b4$celkem_bez_dph_mld - dph_phm
+roky_dph <- 2028:2032
+dph_rok <- dph_vyt + dph_phm
+dph_obdobi <- (dph_vyt * sum((1 + p$EM_TREND[["budovy"]])^(roky_dph - 2028)) +
+               dph_phm * sum((1 + p$EM_TREND[["doprava"]])^(roky_dph - 2028))) * (1 + p$EM_REAKCE_ETS2)
+cat("DPH z ETS2 od domácností: 2028", round(dph_rok, 1), "mld. Kč, 2028–2032", round(dph_obdobi, 1), "mld. Kč\n")
 financovani <- tribble(
   ~pohled,  ~radek,     ~segment,     ~mld,                      ~mld_max,
+  "rok",    "dph",      "domacnosti", dph_rok,                   NA,
+  "obdobi", "dph",      "domacnosti", dph_obdobi,                NA,
   "rok",    "fond",     "prime",      skf * SKF_PRIME,           NA,
   "rok",    "fond",     "investice",  skf * (1 - SKF_PRIME),     NA,
   "rok",    "pomoc",    "cilena",     cilena,                    NA,
