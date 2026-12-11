@@ -1,0 +1,6 @@
+R/output/
+*.Rhistory
+ets2_balicek_*.zip
+R/export/
+R/output_externi/
+R/ets2_agregace_*.zip
