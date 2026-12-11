@@ -143,10 +143,14 @@ plyn_rok <- CENY_PLYN %>% filter(substr(obdobi, 1, 4) == as.character(SILC_ROK))
   summarise(across(c(D1, D2, D3), mean)) %>% unlist()
 plyn_2026 <- CENY_PLYN %>% filter(obdobi == "2026-S1") %>% select(D1, D2, D3) %>% unlist()
 pasmo <- function(kwh) ifelse(kwh < HRANICE_D1, "D1", ifelse(kwh < HRANICE_D3, "D2", "D3"))
+# Mezi pásmy D1 a D2 je výdaj nejednoznačný: výdaj HRANICE_D1 × cena D2 až HRANICE_D1 × cena D1 může být malá
+# spotřeba v D1 i větší v D2. V tomto pásmu se spotřeba plynule interpoluje mezi oběma výklady (bez skoku).
 kwh_z_kc <- function(kc, c) {              # c = pojmenovaný vektor cen D1, D2, D3
   q1 <- kc / c[["D1"]]; q2 <- kc / c[["D2"]]; q3 <- kc / c[["D3"]]
-  ifelse(q1 < HRANICE_D1, q1,
-         ifelse(q2 < HRANICE_D1, HRANICE_D1,          # mezera mezi pásmy: domácnost na hranici
+  kc_lo <- HRANICE_D1 * c[["D2"]]; kc_hi <- HRANICE_D1 * c[["D1"]]
+  a <- pmin(1, pmax(0, (kc - kc_lo) / (kc_hi - kc_lo)))   # 0 = výklad D1, 1 = výklad D2
+  ifelse(kc < kc_lo, q1,
+         ifelse(kc < kc_hi, (1 - a) * q1 + a * q2,
                 ifelse(q2 < HRANICE_D3, q2, pmax(q3, HRANICE_D3))))
 }
 
@@ -557,8 +561,9 @@ print(eru_kraj %>% mutate(podil_ets2 = round(100 * podil_ets2, 1)) %>% arrange(d
 # Otevřené: k_teplo se kalibruje jen na archetyp TEPLO (380 tis.), ale p_ut_ets2 dostávají všechny domácnosti
 # s ÚT → na zdroji v ETS2 je celkem ~419 tis. domácností (viz výpis B3 níže). Ponecháno (K2, 25. 11.): 380 tis. je
 # jen z licencovaných zdrojů, nelicencované domovní kotelny na plyn chybí. Kalibrace na všechny s ÚT: 185 místo 187 tis.
-rozdel <- s$kc_ut > 0 & p_ut_ets2 < 1
-s_v2 <- s %>% mutate(ut_ets2 = kc_ut > 0, w = ifelse(rozdel, w * p_ut_ets2, w))
+# Byty v archetypu TEPLO bez výdaje za ÚT (placeno v nájmu) se rozdělí také: k_teplo je kalibrované i na ně.
+rozdel <- (s$kc_ut > 0 | s$archetyp == TEPLO) & p_ut_ets2 < 1
+s_v2 <- s %>% mutate(ut_ets2 = kc_ut > 0 | archetyp == TEPLO, w = ifelse(rozdel, w * p_ut_ets2, w))
 s_v1 <- s[rozdel, ] %>% mutate(ut_ets2 = FALSE, w = w * (1 - p_ut_ets2[rozdel]), co2_teplo = 0,
   A_vytapeni = A_vytapeni - A_teplo, B_vytapeni = B_vytapeni - B_teplo,
   A_celkem = A_celkem - A_teplo, B_celkem = B_celkem - B_teplo, A_teplo = 0, B_teplo = 0,
@@ -635,14 +640,16 @@ s <- s %>% mutate(vysoky_podil = ok & podil_bydleni_na_prijmu > M2,
 
 # ==== 15. Souhrnné tabulky (archetypy, decily, prahy) ====
 # souhrn(): vážené průměry a podíly za skupinu (jen domácnosti s kladným příjmem) s bootstrap intervalem
-# pro podíl zranitelných (převzorkování řádků uvnitř skupiny, prahy pevné).
-boot_ci <- function(x, w) {
-  if (length(x) < 10) return(c(NA, NA))
-  b <- replicate(B_BOOT, { i <- sample(length(x), replace = TRUE); 100 * sum(w[i][x[i]]) / sum(w[i]) })
+# pro podíl zranitelných (převzorkování DOMÁCNOSTÍ uvnitř skupiny – domácnost s ÚT má dva řádky ETS2/ETS1; prahy pevné).
+boot_ci <- function(x, w, id) {
+  radky <- split(seq_along(id), id)
+  if (length(radky) < 10) return(c(NA, NA))
+  b <- replicate(B_BOOT, { i <- unlist(radky[sample(length(radky), replace = TRUE)], use.names = FALSE)
+                           100 * sum(w[i][x[i]]) / sum(w[i]) })
   round(quantile(b, c(.025, .975)), 1)
 }
 souhrn <- function(df, ...) df %>% filter(ok_p[match(DOMAC_ID, s$DOMAC_ID)]) %>% group_by(...) %>% summarise(
-  n_vzorek = n(), domacnosti_tis = sum(w) / 1000,
+  n_vzorek = n_distinct(DOMAC_ID), domacnosti_tis = sum(w) / 1000,
   prijem_kc_mesic = wmean(prijem_rok, w) / 12,
   vydaje_bydleni_kc_mesic = wmean(vydaje_bydleni, w) / 12, vydaje_phm_kc_mesic = wmean(vydaje_phm, w) / 12,
   plyn_mwh_rok = wmean(plyn_kwh, w) / 1000, teplo_gj_rok = wmean(teplo_gj, w),
@@ -656,7 +663,7 @@ souhrn <- function(df, ...) df %>% filter(ok_p[match(DOMAC_ID, s$DOMAC_ID)]) %>%
   pct_nad_2M = 100 * sum(w[vysoky_podil]) / sum(w),
   pct_nejvyssi_narust = 100 * sum(w[vysoky_narust]) / sum(w),
   pct_zranitelne = 100 * sum(w[zranitelne]) / sum(w),
-  pct_zranitelne_ci95 = paste(boot_ci(zranitelne, w), collapse = "–"),
+  pct_zranitelne_ci95 = paste(boot_ci(zranitelne, w, DOMAC_ID), collapse = "–"),
   zranitelne_tis = sum(w[zranitelne]) / 1000,
   nad_2M_tis = sum(w[vysoky_podil]) / 1000, nejvyssi_narust_tis = sum(w[vysoky_narust]) / 1000,
   pct_nad_2M_po_ets2 = 100 * sum(w[vysoky_podil_po_ets2]) / sum(w),
@@ -700,12 +707,10 @@ s_dz_arch <- bind_rows(dz %>% group_by(archetyp), dz %>% mutate(archetyp = "celk
             .groups = "drop") %>% mutate(across(where(is.numeric), ~ round(.x, 2)))
 we <- s$w_ets2
 prahy_ets2 <- tibble(ukazatel = c("byty_teplo_v_ets2_tis_FoK", "zranitelne_tis_teplo_jen_ets2",
-                                  "zranitelne_v_1_4_decilu_pct_teplo_jen_ets2",
                                   "nejvyssi_narust_tis_teplo_jen_ets2", "nove_ohrozeni_2M_tis_teplo_jen_ets2",
                                   "nove_ohrozeni_2M_v_1_4_decilu_pct_teplo_jen_ets2", "citlivost_P75_prah_narustu_pct",
                                   "citlivost_P75_dvoji_zatez_tis_teplo_jen_ets2"),
                      hodnota = c(N_TEPLO_ETS2_TIS, sum(we[s$zranitelne]) / 1000,
-                                 100 * sum(we[s$zranitelne & s$decil %in% 1:4]) / sum(we[s$zranitelne]),
                                  sum(we[s$vysoky_narust]) / 1000, sum(we[s$nove_2M]) / 1000,
                                  100 * sum(we[s$nove_2M & s$decil %in% 1:4]) / sum(we[s$nove_2M]),
                                  P75, sum(we[s$citlivost_dvoji_zatez_P75]) / 1000))
@@ -714,7 +719,7 @@ prahy <- tibble(ukazatel = c("SILC_rok", "prah_2M_podil_energie_bydleni_pct", "p
                              "nove_ohrozeni_2M_ets2_tis", "nove_ohrozeni_2M_bez_bytu_na_teple_tis",
                              "podil_novych_2M_v_1_4_decilu_pct", "podil_novych_2M_bez_bytu_na_teple_v_1_4_decilu_pct",
                              "citlivost_pevny_prah_ohrozeni_2M_po_ets2_tis", "nejvyssi_narust_tis",
-                             "zranitelne_tis", "zranitelne_pct_domacnosti", "podil_zranitelnych_v_1_4_decilu_pct",
+                             "zranitelne_tis", "zranitelne_pct_domacnosti",
                              "zranitelne_energ_chude_uz_dnes_2M_tis", "zranitelne_nove_2M_tis",
                              "zranitelne_bez_rezervy_pct", "vsechny_bez_rezervy_pct",
                              "plyn_cena_D2_rok_kc_kwh", "uhli_kc_q_rok", "teplo_kc_gj_rok", "elektrina_index_2026_rok",
@@ -727,7 +732,7 @@ prahy <- tibble(ukazatel = c("SILC_rok", "prah_2M_podil_energie_bydleni_pct", "p
                                       sum(w[nove_2M & archetyp != "byt teplo (zdroj v ETS2)"])),
                             sum(s$w[s$vysoky_podil_po_ets2_pevny]) / 1000, sum(s$w[s$vysoky_narust]) / 1000,
                             sum(dz$w) / 1000, 100 * sum(dz$w) / sum(s$w[ok]),
-                            100 * sum(dz$w[dz$decil <= 4]) / sum(dz$w), sum(dz$w[dz$vysoky_podil]) / 1000,
+                            sum(dz$w[dz$vysoky_podil]) / 1000,
                             sum(dz$w[dz$nove_2M]) / 1000, 100 * sum(dz$w[dz$neocek %in% TRUE]) / sum(dz$w),
                             100 * sum(s$w[ok & s$neocek %in% TRUE]) / sum(s$w[ok]),
                             plyn_rok[["D2"]], cena_uhli_q_rok, teplo_kc_gj_rok, IDX_EL, UPRATE_PRIJ)) %>%
@@ -842,14 +847,19 @@ print(prahy); print(s_arch %>% select(archetyp, n_vzorek, domacnosti_tis, A_ets2
 # Rozptyly a rozpady, které se citují v textu; do hlavních výsledků nevstupují. Kódy podle METODIKA.md.
 
 # --- Rozptyl zdražení PHM u domácností s autem (pro text o dopravě) ---
+# Publikované kvantily interpolované (ne hodnota jedné domácnosti): střed vah každé hodnoty, lineárně mezi nimi.
+wq <- function(x, w, q) {
+  ok <- !is.na(x) & !is.na(w); x <- x[ok]; w <- w[ok]
+  o <- order(x); x <- x[o]; w <- w[o]; cw <- (cumsum(w) - w / 2) / sum(w)
+  approx(cw, x, xout = q, rule = 2, ties = "ordered")$y
+}
 phm_rozptyl <- function(df, skupina) {
   a <- df %>% filter(A_phm > 0)
-  tibble(skupina = skupina, n_vzorek = nrow(a),
+  tibble(skupina = skupina, n_vzorek = n_distinct(a$DOMAC_ID),
          s_autem_pct = 100 * sum(df$w[df$A_phm > 0]) / sum(df$w),
          P10 = wq(a$A_phm / 12, a$w, .1), P25 = wq(a$A_phm / 12, a$w, .25), P50 = wq(a$A_phm / 12, a$w, .5),
          P75 = wq(a$A_phm / 12, a$w, .75), P90 = wq(a$A_phm / 12, a$w, .9), prumer = wmean(a$A_phm, a$w) / 12)
 }
-wq <- function(x, w, q) { o <- order(x); cw <- cumsum(w[o]) / sum(w); x[o][which(cw >= q)[1]] }
 phm_r <- bind_rows(phm_rozptyl(s, "všechny domácnosti"),
                    phm_rozptyl(s %>% filter(decil %in% 1:4), "1.–4. decil"),
                    phm_rozptyl(s %>% filter(zranitelne), "zranitelné"),
@@ -860,7 +870,7 @@ print(phm_r)
 
 # --- E4: odkud mají zranitelní v „ostatních“ náklad ETS2 na vytápění ---
 e4 <- s %>% filter(zranitelne, archetyp == "ostatní") %>% group_by(ostatni_detail) %>%
-  summarise(n_vzorek = n(), zranitelne_tis = sum(w) / 1000,
+  summarise(n_vzorek = n_distinct(DOMAC_ID), zranitelne_tis = sum(w) / 1000,
             plyn_kc_mesic = wmean((co2_plyn) * p$SCEN[["A_hranice_45EUR2020"]] * p$FX * p$VAT[["std"]], w) / 12,
             uhli_kc_mesic = wmean(co2_paliva * p$SCEN[["A_hranice_45EUR2020"]] * p$FX * p$VAT[["std"]], w) / 12,
             teplo_kc_mesic = wmean(A_teplo, w) / 12,
@@ -871,7 +881,7 @@ write_csv(e4, file.path(OUT_DIR, "09_e4_ostatni_zranitelne.csv")); print(e4)
 
 # --- B3 kontrola: zranitelní mezi byty na teple ze zdroje v ETS1 (náklad jen z plynu, např. vaření, ohřev vody) ---
 b3k <- s %>% filter(zranitelne, archetyp %in% c(TEPLO, TEPLO_ETS1)) %>% group_by(ut_ets2) %>%
-  summarise(n_vzorek = n(), zranitelne_tis = sum(w) / 1000, A_vytapeni_kc_mesic = wmean(A_vytapeni, w) / 12,
+  summarise(n_vzorek = n_distinct(DOMAC_ID), zranitelne_tis = sum(w) / 1000, A_vytapeni_kc_mesic = wmean(A_vytapeni, w) / 12,
             A_teplo_kc_mesic = wmean(A_teplo, w) / 12, s_plynem_pct = 100 * sum(w[kc_plyn > 0]) / sum(w),
             plyn_kc_mesic_vydaj = wmean(vydaje_plyn, w) / 12, prijem_kc_mesic = wmean(prijem_rok, w) / 12, .groups = "drop") %>%
   mutate(across(where(is.double), ~ round(.x, 1)))
@@ -879,10 +889,10 @@ write_csv(b3k, file.path(OUT_DIR, "09_b3_teplo_ets1_zranitelne.csv")); print(b3k
 
 # --- E1: rozptyl zdražení vytápění podle archetypu (Kč měsíčně, scénář A) ---
 rozptyl_vyt <- function(df, skupina) df %>% filter(ok_p[match(DOMAC_ID, s$DOMAC_ID)], A_vytapeni > 0) %>% group_by(archetyp) %>%
-  summarise(skupina = skupina, n_vzorek = n(), domacnosti_tis = sum(w) / 1000,
-            P10 = wq0(A_vytapeni / 12, w, .1), P25 = wq0(A_vytapeni / 12, w, .25), P50 = wq0(A_vytapeni / 12, w, .5),
-            P75 = wq0(A_vytapeni / 12, w, .75), P90 = wq0(A_vytapeni / 12, w, .9), prumer = wmean(A_vytapeni, w) / 12,
-            P25_pct_prijmu = wq0(100 * A_vytapeni / prijem_rok, w, .25), P75_pct_prijmu = wq0(100 * A_vytapeni / prijem_rok, w, .75),
+  summarise(skupina = skupina, n_vzorek = n_distinct(DOMAC_ID), domacnosti_tis = sum(w) / 1000,
+            P10 = wq(A_vytapeni / 12, w, .1), P25 = wq(A_vytapeni / 12, w, .25), P50 = wq(A_vytapeni / 12, w, .5),
+            P75 = wq(A_vytapeni / 12, w, .75), P90 = wq(A_vytapeni / 12, w, .9), prumer = wmean(A_vytapeni, w) / 12,
+            P25_pct_prijmu = wq(100 * A_vytapeni / prijem_rok, w, .25), P75_pct_prijmu = wq(100 * A_vytapeni / prijem_rok, w, .75),
             .groups = "drop")
 e1 <- bind_rows(rozptyl_vyt(s %>% filter(archetyp != TEPLO_ETS1), "všechny"), rozptyl_vyt(s %>% filter(zranitelne), "zranitelné")) %>%
   filter(archetyp != "ostatní") %>% mutate(across(where(is.double), ~ round(.x, 1)))
@@ -899,7 +909,9 @@ b4 <- tibble(scenar = c("A", "B"),
   vytapeni_mld = c(sum(s$A_vytapeni * s$w), sum(s$B_vytapeni * s$w)) / 1e9,
   phm_mld = c(sum(s$A_phm * s$w), sum(s$B_phm * s$w)) / 1e9) %>%
   mutate(celkem_mld = vytapeni_mld + phm_mld,
-         celkem_bez_dph_mld = vytapeni_mld / 1.2 + phm_mld / p$VAT[["std"]]) %>%   # teplo má 12 %, plyn/uhlí 21 % -> přibližně
+         celkem_bez_dph_mld = c(sum(((s$A_vytapeni - s$A_teplo) / p$VAT[["std"]] + s$A_teplo / p$VAT[["teplo"]]) * s$w),
+                                sum(((s$B_vytapeni - s$B_teplo) / p$VAT[["std"]] + s$B_teplo / p$VAT[["teplo"]]) * s$w)) / 1e9 +
+                              phm_mld / p$VAT[["std"]]) %>%   # plyn a uhlí 21 % DPH, teplo 12 %
   mutate(across(where(is.double), ~ round(.x, 1)))
 write_csv(b4, file.path(OUT_DIR, "09_b4_platby_domacnosti.csv")); print(b4)
 
