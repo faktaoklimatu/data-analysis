@@ -143,10 +143,19 @@ p$HRUBA_NA_CISTOU <- 0.78                                    # PŘEDPOKLAD: při
 p$BIOMASA_KC_2021 <- c(`RD plyn` = 699, `RD hnědé uhlí` = 2774, `RD hnědé uhlí + dřevo` = 4308,
                        `RD hnědé uhlí bez dřeva` = 596, `RD černé uhlí (citlivost)` = 3040,
                        `BJ plyn` = 26, `BJ dálkové teplo (zdroj v ETS2)` = 0)
-# PHM na DOMÁCNOST s autem (ne na auto): vážený průměr SRÚ 2023, výdaje na PHM / roční průměr cen ČSÚ
-# (výstup 09_sru_phm_typova.csv; podíl nafty z litrů benzínu a nafty)
+# PHM na DOMÁCNOST s autem (ne na auto): vážený průměr SRÚ, výdaje na PHM / roční průměr cen ČSÚ,
+# podíl nafty z litrů benzínu a nafty. Bere se z výstupu 09_sru_phm_typova.csv (ročník SRÚ podle ETS2_SRU_ROK);
+# hodnoty níže jsou záloha ze SRÚ 2023.
 p$PHM_L_DOMACNOST <- 652.2
 p$PODIL_NAFTY_DOMACNOST <- 0.396
+local({
+  f09 <- file.path(if (exists("OUT_DIR")) OUT_DIR else "output", "09_sru_phm_typova.csv")
+  if (file.exists(f09)) {
+    t09 <- utils::read.csv(f09)
+    p$PHM_L_DOMACNOST       <<- t09$litry_domacnost
+    p$PODIL_NAFTY_DOMACNOST <<- t09$podil_nafty
+  }
+})
 str(p)
 # Typové domácnosti z publikovaných tabulek ČSÚ ENERGO 2021: spotřeba RD na hnědé uhlí s dřevem a bez dřeva vůči průměru
 p$POMER_UHLI_S_DREVEM  <- 0.8616                             # průměr RD hnědé + dřevo / všichni RD na hnědé

@@ -8,8 +8,8 @@
 # 13: agregovaná data pro grafy na webu (WEB_DIR/_data/ets2/; Eurostat API, potřebuje internet)
 # Ceny ČSÚ: stáhnou se automaticky, pokud ještě nejsou (smaž složku ceny/ pro nové stažení)
 if (!dir.exists(file.path(path.expand(Sys.getenv("ETS2_CSU_DIR", "~/Documents/ČSÚ")), "ceny"))) { cat("\n\n######## 00_stahni_csu.R ########\n"); source("00_stahni_csu.R") }
-for (skript in c("08_ceny_csu.R", "01_csu_typove.R", "03_typove_domacnosti.R", "05_citlivost.R",
-            "09_silc_archetypy.R", "11_kompenzace_nastroje.R", "16_citlivost_zakazane_kotle.R", "12_cena_tepla.R")) {
+for (skript in c("08_ceny_csu.R", "09_silc_archetypy.R", "01_csu_typove.R",
+            "03_typove_domacnosti.R", "05_citlivost.R", "11_kompenzace_nastroje.R", "16_citlivost_zakazane_kotle.R", "12_cena_tepla.R")) {
   cat("\n\n######## ", skript, " ########\n"); source(skript, echo = FALSE)
 }
 # 10: podklad pro mapu v blogu (MF ukazatel energetické chudoby podle SO ORP); potřebuje internet (RCzechia stahuje hranice ORP)

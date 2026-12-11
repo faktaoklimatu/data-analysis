@@ -27,7 +27,7 @@ EXPORT_SOUBORY <- c(
   # 09 – domácnosti a zranitelnost
   "09_silc_archetypy.csv", "09_silc_zranitelne_archetyp.csv", "09_silc_prahy.csv", "09_silc_decily.csv",
   "09_silc_ostatni.csv", "09_silc_teplo_ets1.csv", "09_e4_ostatni_zranitelne.csv", "09_e1_rozptyl_vytapeni.csv",
-  "09_phm_rozptyl.csv", "09_phm_zdrazeni.csv",
+  "09_phm_rozptyl.csv", "09_phm_zdrazeni.csv", "09_sru_phm_typova.csv",
   # 11 – kompenzace
   "11_kompenzace_nastroje.csv", "11_kompenzace_parametry.csv", "11_castky_podle_roku.csv", "11_prubeh_platby.csv",
   "11_prubeh_platby_teplo_vse.csv", "11_prubeh_paq.csv", "11_rezerva_dom_ea.csv", "11_rd_uhli_plna.csv",
