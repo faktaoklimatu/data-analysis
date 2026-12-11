@@ -16,7 +16,7 @@
 # Výstup: output/12_cena_tepla.csv
 
 suppressPackageStartupMessages({ library(dplyr); library(readr) })
-OUT_DIR <- if (exists("OUT_DIR")) OUT_DIR else "output"
+OUT_DIR <- if (exists("OUT_DIR")) OUT_DIR else Sys.getenv("ETS2_OUT", "output")
 CSU_DIR <- if (exists("CSU_DIR")) CSU_DIR else path.expand(Sys.getenv("ETS2_CSU_DIR", "~/Documents/ČSÚ"))
 ceny <- read_csv(file.path(OUT_DIR, "08_ceny.csv"), show_col_types = FALSE)
 cena <- function(p) ceny$hodnota[ceny$parametr == p]
