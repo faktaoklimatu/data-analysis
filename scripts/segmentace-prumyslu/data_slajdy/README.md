@@ -56,6 +56,10 @@ EU ETS z Eurostat FIGARO 2024 (a 2015). Popis v notebooku, sekce D1–D3.
 
 - **Rafinerie vs. chemie.** ČSÚ řadí podnik ORLEN Unipetrol RPA podle hlavní činnosti celý do chemie (C20),
   i s rafineriemi Litvínov a Kralupy; obor rafinerie (C19) má proto v národních účtech skoro nulovou přidanou hodnotu.
+  Rozdělit podnik podle činností ČSÚ neumí: v národních účtech pracuje s celými podniky (institucionálními jednotkami)
+  a místní jednotky podle druhu činnosti (local KAU), které ESA 2010 pro popis výroby po oborech předpokládá, nepoužívá:
+  „The CZSO uses institutional units as a base for all statistical surveys, do not use any local kind-of-activity units.“
+  ([metadata národních účtů ČR u Eurostatu](https://ec.europa.eu/eurostat/cache/metadata/en/na10_esms_cz.htm), oddíl 3.5, stav 2018).
   Registr EU ETS ale vede rafinerie jako samostatná zařízení. Aby čitatel i jmenovatel seděly, jsou rafinerie
   ve všech datech v chemii (C20). „Chemie“ tak znamená chemii včetně rafinerií a z velké části skupinu ORLEN Unipetrol
   (72 % emisí chemie). Oddělit náklady rafinerií od zbytku chemie z veřejných dat čistě nejde. Na slajdech s chemií
@@ -68,7 +72,9 @@ EU ETS z Eurostat FIGARO 2024 (a 2015). Popis v notebooku, sekce D1–D3.
   ve skladbě paliv (S13, S25) jen koncové užití energie (`USE_END`) – ropa, biopaliva a aditiva k přimíchání a uhlí
   do koksovny se zpracovávají, nespalují. V chemii jsou tím i koksovna OKK a rafinerie Paramo (v C19 v obou účtech,
   takže konzistentně). Podíl topných olejů pro S11 (`K_C20`) zůstává jen z C20: rafinérský plyn rafinerie nekupují.
-  Že PEFA řadí rafinerie do C19, vyplývá z dat; metodika ČSÚ k PEFA to výslovně neuvádí.
+  Že PEFA řadí rafinerie do C19, vyplývá z dat; metodika ČSÚ k PEFA to výslovně neuvádí. Zdroje PEFA (energetické
+  dotazníky IEA/Eurostatu, databáze energetických společností ČSÚ a MPO): [metadata PEFA za ČR u Eurostatu](https://ec.europa.eu/eurostat/cache/metadata/en/env_pefa_simspefa_cz.htm),
+  [zpráva ČSÚ o kvalitě PEFA 2019](https://csu.gov.cz/docs/107516/eeb21546-fa17-00a5-fc75-ac1e6ad97ddc/pefa_qr_2019_cz.pdf).
 
 ## Jak data obnovit
 
