@@ -394,8 +394,9 @@ s <- s %>% left_join(select(PODIL_UHLI_SRU, skup_paliva = skup, podil_uhli), by 
                   lpg_l * LPG_KG_L / 1000 * p$NCV[["lpg"]] * p$EF[["lpg"]]) / 1000)
 # ==== 9. Kalibrace emisí na národní bilanci (C1) ====
 # HLAVNÍ VARIANTA (C1): emise z plynu a uhlí škálované na národní bilanci domácností přepočtenou na zimu 2028.
-# Mikrosimulace z výdajů SILC 2024 dává spotřebu z doby před krizí (plyn ~91 PJ, bilance 2021: 87 PJ); po krizi
-# domácnosti topí méně (2023–2024: 61–62 PJ). Postup:
+# Mikrosimulace z výdajů SILC 2024 dává víc plynu (~91 PJ), než ukazuje bilance (2024–2025: 61–67 PJ). Výdaje
+# v SILC sedí se skutečnými platbami (viz níže), rozdíl vzniká v převodu Kč -> kWh průměrnou cenou Eurostatu
+# (stálé platby, rozdíly v cenách mezi domácnostmi). Faktor je jeden pro všechny domácnosti. Postup:
 #  (1) lineární trend denostupňů 2005–posl. rok (Eurostat nrg_chdd_a) -> odhad zimy 2028 (oteplování započtené);
 #  (2) bilance domácností za KAL_ROKY (nrg_bal_c FC_OTH_HH_E, plyn G3000, uhlí C0000X0350-0370, výhřevnost)
 #      přepočtená na zimu 2028: na teplotě závisí ~75 % plynu (vytápění) a celé uhlí;
@@ -413,7 +414,7 @@ KAL_ROKY_PLYN <- roky_env("ETS2_KAL_ROKY_PLYN", SILC_ROK + 0:1)  # plyn
 # celková spotřeba 78 935,9 GWh, domácnosti 26,4 % -> 20,84 TWh spalné = 75,0 PJ, x0,902 na výhřevnost = 67,7 PJ.
 # Kontrola: ERÚ 2025 domácnosti +9,9 % -> 2024 ~61,5 PJ, Eurostat 2024 61,1 PJ (sedí).
 PLYN_ERU_PJ <- c(`2025` = 78935.9 * 0.264 * 3.6 / 1000 * 0.902)
-PODIL_PLYNU_NA_TEPLOTE <- 0.75
+PODIL_PLYNU_NA_TEPLOTE <- 0.75   # PŘEDPOKLAD: podíl plynu domácností na vytápění (zbytek vaření a teplá voda)
 plyn_pj <- sum(s$plyn_kwh * 3.6e-3 * p$GAS_NCV_TO_GCV * s$w) / 1e6
 uhli_pj <- sum(s$uhli_q / 10 * p$NCV[["hnede"]] * s$w) / 1e6
 if (Sys.getenv("ETS2_KALIBRACE", "1") == "1") {
