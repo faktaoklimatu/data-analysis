@@ -539,7 +539,9 @@ STROP_2027 <- 1036288784; LRF_1 <- 0.0510; LRF_2 <- 0.0538
 STROP_VYCHOZI_2024 <- STROP_2027 / (1 - 3 * LRF_1)
 HODNOTA_2025 <- STROP_VYCHOZI_2024 * (1 - LRF_1)
 strop <- HODNOTA_2025 * (1 - LRF_2 * (ROKY - 2025))
-SKF_Z_ETS2_EUR <- sum(c(10.5, 10.3, 10.1, 9.8, 9.4)) * 1e9
+# fond z povolenek ETS2 včetně tranše 2027: dřívější prodej v roce 2027 je objem prvního roku dražeb (2028) v rámci stropu
+# (nař. 2026/787 čl. 8 odst. 5 a čl. 13 odst. 5), povolenky pro fond se odečítají před rozdělením státům (čl. 30d odst. 3–5)
+SKF_Z_ETS2_EUR <- SKF_2027_EUR + sum(c(10.5, 10.3, 10.1, 9.8, 9.4)) * 1e9
 vynos_eu <- sum(strop) * KC_T / 1e9                          # mld. Kč za 2028–2032
 skf_z_ets2 <- SKF_Z_ETS2_EUR * p$FX / 1e9
 do_fondu <- skf_z_ets2 * PODIL_CZ_ETS2                      # podíl povolenek „připadajících“ na Česko, které jdou do fondu
@@ -581,8 +583,10 @@ tok <- tribble(
   ~zdroj,                         ~cil,                         ~mld,
   # DPH z vyšších cen paliv u domácností (oddíl DPH výše) jde do běžného rozpočtu bez účelové vazby; u aut jen PHM domácností
   # (SRÚ), firmy si DPH odečtou. Uvedeno první, aby uzel DPH stál v grafu nahoře.
-  "Vytápění domácností",          "DPH (běžný státní rozpočet)", dph_vyt_tok,
-  "Osobní auta",                  "DPH (běžný státní rozpočet)", dph_phm_tok,
+  "Vytápění domácností",          "DPH", dph_vyt_tok,
+  "Osobní auta",                  "DPH", dph_phm_tok,
+  # DPH bez účelové vazby; dělí se mezi stát, kraje a obce (zákon o rozpočtovém určení daní)
+  "DPH",                          "Rozpočty státu, krajů a obcí", dph_vyt_tok + dph_phm_tok,
   "Vytápění domácností",          "Povolenky ETS2",             platby[["domacnosti_vytapeni"]],
   "Osobní auta",                  "Povolenky ETS2",             platby[["auta"]],
   "Nákladní doprava",             "Povolenky ETS2",             platby[["nakladni"]],
@@ -596,7 +600,6 @@ tok <- tribble(
   # rozdíl jde fondům ostatních států.
   "Povolenky ETS2",               "Sociální klimatický fond",   skf_z_ets2 * SKF_PODIL_CZ,
   "Povolenky ETS1 (2026)",        "Sociální klimatický fond",   SKF_2026_EUR * SKF_PODIL_CZ * p$FX / 1e9,
-  "Dřívější prodej povolenek ETS2 (2027)", "Sociální klimatický fond", SKF_2027_EUR * SKF_PODIL_CZ * p$FX / 1e9,
   "Povolenky ETS2",               "Státní rozpočet (jen klima a sociální)",            rozpocet,
   # fondům ostatních států (rozdíl 2,48 % vs. 2,40 % fondu) a jejich rozpočtům (čeští plátci nad podíl Česka na výnosu);
   # až za rozpočtem, aby uzel stál v grafu dole
