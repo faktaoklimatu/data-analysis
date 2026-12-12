@@ -426,8 +426,9 @@ dph_phm <- b4$phm_mld * (1 - 1 / p$VAT[["std"]])
 dph_vyt <- b4$celkem_mld - b4$celkem_bez_dph_mld - dph_phm
 roky_dph <- 2028:2032
 dph_rok <- dph_vyt + dph_phm
-dph_obdobi <- (dph_vyt * sum((1 + p$EM_TREND[["budovy"]])^(roky_dph - 2028)) +
-               dph_phm * sum((1 + p$EM_TREND[["doprava"]])^(roky_dph - 2028))) * (1 + p$EM_REAKCE_ETS2)
+dph_vyt_obdobi <- dph_vyt * sum((1 + p$EM_TREND[["budovy"]])^(roky_dph - 2028)) * (1 + p$EM_REAKCE_ETS2)
+dph_phm_obdobi <- dph_phm * sum((1 + p$EM_TREND[["doprava"]])^(roky_dph - 2028)) * (1 + p$EM_REAKCE_ETS2)
+dph_obdobi <- dph_vyt_obdobi + dph_phm_obdobi
 cat("DPH z ETS2 od domácností: 2028", round(dph_rok, 1), "mld. Kč, 2028–2032", round(dph_obdobi, 1), "mld. Kč\n")
 financovani <- tribble(
   ~pohled,  ~radek,     ~segment,     ~mld,                      ~mld_max,
@@ -494,6 +495,13 @@ em <- em_cz |> filter(as.integer(rok) == EM_ROK) |> select(sektor, kt)
 podil_ref <- sapply(c("CZ", "EU27_2020"), function(g) sum(sapply(c("CRF1A3B", "CRF1A4A", "CRF1A4B"),
   function(k) mean(gge(k, g, 2016, 2018)$kt))))
 PODIL_CZ_ETS2 <- podil_ref[["CZ"]] / podil_ref[["EU27_2020"]]
+# 11. 12. 2026: podíl Česka na emisích EU v posledním roce inventury. Strop platí pro celou EU: kdyby emise převyšovaly strop,
+# povolenky by zdražily a emise v EU by se se stropem srovnaly. Čeští plátci by pak zaplatili strop × cena × podíl Česka
+# na emisích EU; stát dostane podíl podle referenčních emisí 2016–2018 (PODIL_CZ_ETS2). PŘEDPOKLAD: Česko si udrží
+# dnešní podíl na emisích EU (2005–2024 rostl z 2,2 na 2,55 %, od roku 2017 klesají emise v Česku a EU podobně rychle).
+podil_akt <- sapply(c("CZ", "EU27_2020"), function(g) sum(sapply(c("CRF1A3B", "CRF1A4A", "CRF1A4B"),
+  function(k) gge(k, g, EM_ROK, EM_ROK)$kt)))
+PODIL_CZ_EM <- podil_akt[["CZ"]] / podil_akt[["EU27_2020"]]
 KC_T <- p$SCEN[["A_hranice_45EUR2020"]] * p$FX
 ROKY <- 2028:2032
 faktor <- function(trend) sum((1 + trend)^(ROKY - EM_ROK)) * (1 + p$EM_REAKCE_ETS2)   # součet za 5 let, v násobcích roku EM_ROK
@@ -528,7 +536,8 @@ nad_strop <- celkem - do_fondu - rozpocet                   # platby z emisí na
 # odhadu jsou nad podílem stropu -> v reálném trhu by vzrostla cena nebo by emise klesly rychleji; zaplaceno je tolik, kolik
 # se vydraží. Platby = český podíl stropu × cena, rozdělené mezi sektory podle odhadu emisí.
 celkem_emise <- celkem
-platby <- platby * (do_fondu + rozpocet) / celkem
+platby <- platby * vynos_eu * PODIL_CZ_EM / celkem
+jinym_statum <- sum(platby) - do_fondu - rozpocet            # čeští plátci nad podíl Česka na výnosu -> rozpočty jiných států
 celkem <- sum(platby)
 cat("B2: strop ETS2 2028–2032", round(sum(strop) / 1e6), "mil. povolenek (", paste(round(strop / 1e6), collapse = ", "),
     ") | výnos EU", round(vynos_eu), "mld. Kč | do fondu (CZ podíl)", round(do_fondu), "| rozpočet ČR", round(rozpocet),
@@ -540,8 +549,27 @@ cat("Citlivost WEM: platby", round(sum(pl_wem)), "mld. Kč vs. hlavní", round(s
 # 7. 12. 2026: evropská část fondu je pro Česko pevná -> přímé platby (v plánu i mimo něj) fakticky platí stát z výnosů ETS2;
 # fond jde celý na investice plánu MŽP, stát doplácí národní podíl investic a celé přímé platby (volba cesty je politická, text II)
 inv <- SKF_MLD; pp <- sum(plat_rok)
+# DPH za 2028–2032 ze stejného základu jako toky (11. 12. 2026): 21 % z plateb za vytápění domácností (CRF 1A4B, bez tepla)
+# a z podílu domácností na platbách za osobní auta; podíl = PHM domácností (09_b4, bez DPH) / platby za auta a motocykly
+# v roce 2028 podle emisí bez přepočtu na strop. Nahrazuje mikrosimulační odhad v pohledu „obdobi“ i „rok“ (průměr).
+auta_2028 <- sum(em$kt[em$sektor %in% c("auta", "motocykly")]) * 1e3 * KC_T / 1e9 *
+  (1 + p$EM_TREND[["doprava"]])^(2028 - EM_ROK) * (1 + p$EM_REAKCE_ETS2)
+podil_dom_auta <- min(1, b4$phm_mld / p$VAT[["std"]] / auta_2028)
+dph_vyt_tok <- platby[["domacnosti_vytapeni"]] * (p$VAT[["std"]] - 1)
+dph_phm_tok <- platby[["auta"]] * podil_dom_auta * (p$VAT[["std"]] - 1)
+cat("DPH v toku: vytápění", round(dph_vyt_tok, 1), "| auta", round(dph_phm_tok, 1), "(podíl domácností na autech",
+    round(100 * podil_dom_auta), "%) | podíl ČR na emisích EU", round(100 * PODIL_CZ_EM, 2), "% vs. na výnosu",
+    round(100 * PODIL_CZ_ETS2, 2), "% | jiným státům", round(jinym_statum, 1), "mld.\n")
+financovani <- financovani |> mutate(mld = case_when(
+  radek == "dph" & pohled == "obdobi" ~ zaokr(dph_vyt_tok + dph_phm_tok, 2),
+  radek == "dph" & pohled == "rok" ~ zaokr((dph_vyt_tok + dph_phm_tok) / length(ROKY), 2), TRUE ~ mld))
+write_csv(financovani, file.path(web, "financovani.csv"))
 tok <- tribble(
   ~zdroj,                         ~cil,                         ~mld,
+  # DPH z vyšších cen paliv u domácností (oddíl DPH výše) jde do běžného rozpočtu bez účelové vazby; u aut jen PHM domácností
+  # (SRÚ), firmy si DPH odečtou. Uvedeno první, aby uzel DPH stál v grafu nahoře.
+  "Vytápění domácností",          "DPH (běžný státní rozpočet)", dph_vyt_tok,
+  "Osobní auta",                  "DPH (běžný státní rozpočet)", dph_phm_tok,
   "Vytápění domácností",          "Povolenky ETS2",             platby[["domacnosti_vytapeni"]],
   "Osobní auta",                  "Povolenky ETS2",             platby[["auta"]],
   "Nákladní doprava",             "Povolenky ETS2",             platby[["nakladni"]],
@@ -554,7 +582,8 @@ tok <- tribble(
   # Z dražeb 2028–2032 přispějí čeští odběratelé podle podílu na referenčních emisích (PODIL_CZ_ETS2, 2,5 %), Česko dostane 2,40 %;
   # rozdíl jde fondům ostatních států.
   "Povolenky ETS2",               "Sociální klimatický fond",   skf_z_ets2 * SKF_PODIL_CZ,
-  "Povolenky ETS2",               "Fondy ostatních států EU",   do_fondu - skf_z_ets2 * SKF_PODIL_CZ,
+  # fondům ostatních států (rozdíl 2,48 % vs. 2,40 % fondu) a jejich rozpočtům (čeští plátci nad podíl Česka na výnosu)
+  "Povolenky ETS2",               "Ostatní státy EU",           do_fondu - skf_z_ets2 * SKF_PODIL_CZ + jinym_statum,
   "Povolenky ETS1 (2026)",        "Sociální klimatický fond",   SKF_2026_EUR * SKF_PODIL_CZ * p$FX / 1e9,
   "Dřívější prodej povolenek ETS2 (2027)", "Sociální klimatický fond", SKF_2027_EUR * SKF_PODIL_CZ * p$FX / 1e9,
   "Povolenky ETS2",               "Státní rozpočet (jen klima a sociální)",            rozpocet,
@@ -562,7 +591,9 @@ tok <- tribble(
   "Státní rozpočet (jen klima a sociální)",              "Investice z plánu",          inv - fond_eu,
   "Státní rozpočet (jen klima a sociální)",              "Přímé platby",               pp,
   "Státní rozpočet (jen klima a sociální)",              "Další klimatická a sociální opatření",             rozpocet - plan_stat) |>
-  mutate(mld = zaokr(mld, 1))
+  mutate(mld = zaokr(mld, 1),
+         # přímé platby: dolní mez při rozumně optimistickém čerpání (cerpani.csv), horní = požádají všichni
+         mld_min = ifelse(cil == "Přímé platby", zaokr(cerp$naklad_2028_2032_mld[cerp$varianta == "dolni"], 1), NA))
 cat("Tok peněz: emise", EM_ROK, "| podíl ČR na emisích ETS2 v EU", round(100 * PODIL_CZ_ETS2, 2), "% | platby celkem",
     round(celkem), "mld. Kč za 5 let\n")
 stopifnot(abs(sum(tok$mld[tok$cil == "Sociální klimatický fond"]) - fond_eu) < 0.2)   # přítoky fondu = alokace pro Česko
