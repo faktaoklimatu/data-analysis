@@ -13,6 +13,7 @@
 #   financovani.csv          kolik by přišlo z fondu a kolik by stála pomoc (text II)
 #   cerpani.csv              citlivost na čerpání platby (text II)
 #   prubeh_platby.csv        náklad cílené platby po letech 2028–2032 (text II)
+#   podil_cz_emise.csv       podíl Česka na emisích ETS2 v EU podle sektorů (poznámka u grafu toku, text II)
 
 if (!exists("WEB_DIR")) source("00_setup.R")
 web <- file.path(WEB_DIR, "_data", "ets2")
@@ -499,6 +500,18 @@ PODIL_CZ_ETS2 <- podil_ref[["CZ"]] / podil_ref[["EU27_2020"]]
 # povolenky by zdražily a emise v EU by se se stropem srovnaly. Čeští plátci by pak zaplatili strop × cena × podíl Česka
 # na emisích EU; stát dostane podíl podle referenčních emisí 2016–2018 (PODIL_CZ_ETS2). PŘEDPOKLAD: Česko si udrží
 # dnešní podíl na emisích EU (2005–2024 rostl z 2,2 na 2,55 %, od roku 2017 klesají emise v Česku a EU podobně rychle).
+# podíl Česka na emisích EU podle sektorů: průměr 2016–2018 (základ pro výnos) a roky 2014..EM_ROK (poznámka u grafu toku)
+podil_cz <- bind_rows(lapply(list(doprava = "CRF1A3B", sluzby = "CRF1A4A", domacnosti = "CRF1A4B",
+                                  celkem = c("CRF1A3B", "CRF1A4A", "CRF1A4B")), function(kody) {
+  r <- lapply(c("CZ", "EU27_2020"), function(g) bind_rows(lapply(kody, function(k) gge(k, g, 2014, EM_ROK))) |>
+    group_by(rok) |> summarise(kt = sum(kt), .groups = "drop"))
+  inner_join(r[[1]], r[[2]], by = "rok", suffix = c("_cz", "_eu")) |> mutate(podil_pct = 100 * kt_cz / kt_eu)
+}), .id = "sektor")
+podil_cz <- bind_rows(podil_cz |> transmute(sektor, rok = as.character(rok), podil_pct, kt_cz),
+                      podil_cz |> filter(as.integer(rok) %in% 2016:2018) |> group_by(sektor) |>
+                        summarise(rok = "2016-2018", podil_pct = 100 * sum(kt_cz) / sum(kt_eu), kt_cz = mean(kt_cz), .groups = "drop")) |>
+  mutate(podil_pct = zaokr(podil_pct, 2), kt_cz = zaokr(kt_cz))
+write_csv(podil_cz, file.path(web, "podil_cz_emise.csv"))
 podil_akt <- sapply(c("CZ", "EU27_2020"), function(g) sum(sapply(c("CRF1A3B", "CRF1A4A", "CRF1A4B"),
   function(k) gge(k, g, EM_ROK, EM_ROK)$kt)))
 PODIL_CZ_EM <- podil_akt[["CZ"]] / podil_akt[["EU27_2020"]]
@@ -582,11 +595,12 @@ tok <- tribble(
   # Z dražeb 2028–2032 přispějí čeští odběratelé podle podílu na referenčních emisích (PODIL_CZ_ETS2, 2,5 %), Česko dostane 2,40 %;
   # rozdíl jde fondům ostatních států.
   "Povolenky ETS2",               "Sociální klimatický fond",   skf_z_ets2 * SKF_PODIL_CZ,
-  # fondům ostatních států (rozdíl 2,48 % vs. 2,40 % fondu) a jejich rozpočtům (čeští plátci nad podíl Česka na výnosu)
-  "Povolenky ETS2",               "Ostatní státy EU",           do_fondu - skf_z_ets2 * SKF_PODIL_CZ + jinym_statum,
   "Povolenky ETS1 (2026)",        "Sociální klimatický fond",   SKF_2026_EUR * SKF_PODIL_CZ * p$FX / 1e9,
   "Dřívější prodej povolenek ETS2 (2027)", "Sociální klimatický fond", SKF_2027_EUR * SKF_PODIL_CZ * p$FX / 1e9,
   "Povolenky ETS2",               "Státní rozpočet (jen klima a sociální)",            rozpocet,
+  # fondům ostatních států (rozdíl 2,48 % vs. 2,40 % fondu) a jejich rozpočtům (čeští plátci nad podíl Česka na výnosu);
+  # až za rozpočtem, aby uzel stál v grafu dole
+  "Povolenky ETS2",               "Ostatní státy EU",           do_fondu - skf_z_ets2 * SKF_PODIL_CZ + jinym_statum,
   "Sociální klimatický fond",     "Investice z plánu",          fond_eu,
   "Státní rozpočet (jen klima a sociální)",              "Investice z plánu",          inv - fond_eu,
   "Státní rozpočet (jen klima a sociální)",              "Přímé platby",               pp,
