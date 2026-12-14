@@ -124,13 +124,16 @@ zr <- read_csv(file.path(OUT_DIR, "09_silc_zranitelne_archetyp.csv"), show_col_t
   filter(archetyp != "celkem") |>
   left_join(read_csv(file.path(OUT_DIR, "09_silc_archetypy.csv"), show_col_types = FALSE) |>
               select(archetyp, zranitelne_tis_ci95), by = "archetyp") |>
-  transmute(archetyp,
+  transmute(archetyp, n_vzorek,
             popisek = recode(archetyp, "RD plyn" = "RD na plyn", "RD uhlí" = "RD na uhlí", "byt plyn" = "Byt na plyn",
                              "byt teplo (zdroj v ETS2)" = "Byt na teple (ETS2)", "ostatní" = "Ostatní"),
             zranitelne_tis = zaokr(zranitelne_tis / 5) * 5,
             interval_tis = zranitelne_tis_ci95,
             ets2_kc_mesic = zaokr(A_ets2_kc_mesic / 10) * 10,
-            ets2_pct_prijmu = zaokr(A_ets2_pct_prijmu, 1))
+            ets2_pct_prijmu = zaokr(A_ets2_pct_prijmu, 1),
+            # méně než 30 zranitelných domácností ve vzorku: čísla se nezveřejňují (graf napíše „méně než 30 domácností ve vzorku“)
+            maly_vzorek = is.na(n_vzorek) | n_vzorek < 30) |>
+  mutate(across(c(zranitelne_tis, interval_tis, ets2_kc_mesic, ets2_pct_prijmu), ~ if (is.character(.x)) ifelse(maly_vzorek, NA, .x) else ifelse(maly_vzorek, NA_real_, .x)))
 print(zr); write_csv(zr, file.path(web, "zranitelne.csv"))
 
 # ---------------------------------------------------------------------------------------------
@@ -239,7 +242,7 @@ N_MIN <- 30
 n_zr <- read_csv(file.path(OUT_DIR, "09_e4_ostatni_zranitelne.csv"), show_col_types = FALSE) |>
   transmute(archetyp = paste0("ostatní: ", ostatni_detail), n_zr = n_vzorek)
 ost <- ost |> left_join(n_zr, by = "archetyp") |>
-  mutate(potlaceno = is.na(n_zr) | n_zr < N_MIN,
+  mutate(potlaceno = is.na(n_zr) | n_zr < N_MIN, maly_vzorek = potlaceno,
          zranitelne_tis = ifelse(potlaceno, NA_real_, zranitelne_tis),
          podil_zranitelnych_pct = ifelse(potlaceno, NA_real_, podil_zranitelnych_pct)) |>
   select(-n_zr, -potlaceno)
@@ -252,6 +255,10 @@ ets1 <- read_csv(file.path(OUT_DIR, "09_silc_teplo_ets1.csv"), show_col_types = 
 # souhrn „ostatní“ (30. 11. 2026): podskupiny pod N_MIN se nezveřejňují, celek „ostatní“ ano (n je velké);
 # graf ho použije pro sloučenou skupinu „Ostatní“, aby součet zranitelných seděl s celkem
 souhrn_ost <- skup |> filter(archetyp == "ostatní") |> mutate(archetyp = "ostatní (souhrn)", popisek = "Ostatní celkem", domacnosti_tis = NA_real_, podil_zranitelnych_pct = NA_real_)
+male_arch <- zr$archetyp[zr$maly_vzorek]                    # archetypy pod 30 zranitelnými ve vzorku
+skup <- skup |> mutate(maly_vzorek = archetyp %in% male_arch,
+                       zranitelne_tis = ifelse(maly_vzorek, NA_real_, zranitelne_tis),
+                       podil_zranitelnych_pct = ifelse(maly_vzorek, NA_real_, podil_zranitelnych_pct))
 skup <- bind_rows(skup |> filter(archetyp != "ostatní"), ost) |>
   arrange(popisek == "Ostatní", desc(domacnosti_tis)) |> bind_rows(souhrn_ost)
 cat("Domácností v grafu celkem:", sum(skup$domacnosti_tis), "tis.\n")
