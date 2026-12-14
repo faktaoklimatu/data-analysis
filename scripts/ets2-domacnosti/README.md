@@ -86,3 +86,11 @@ Bez vyloučení zakázaných kotlů by platba v roce 2028 stála 5,13 mld. Kč. 
 
 Výstupy pro web potlačují skupiny s méně než 30 domácnostmi ve vzorku. Některé mezivýpočty
 (podíl uhlí ze SRÚ) stojí na zhruba 90 domácnostech na skupinu; čti je jako orientační.
+
+## Výpočet u držitele mikrodat (SILC a SRÚ 2025)
+
+Návod pro kolegu je v `EXTERNI_BEH.md`. U nás:
+
+1. `Rscript x0_priprav_balicek.R` (ze složky `R/`) sbalí skripty a veřejné vstupy do `../ets2_balicek_<datum>.zip`.
+2. Po návratu výsledků: `ETS2_ZIP=… Rscript x3_import_externi.R` nahraje tabulky 09, 11 a 16 do `output/`
+   a přepočítá 12 a 13, tedy data pro web.

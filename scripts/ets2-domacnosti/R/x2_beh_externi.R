@@ -12,6 +12,7 @@
 #   4. manifest (verze skriptů, nastavení) a ZIP k odeslání
 
 # ==== 0. Nastavení ====
+if (!isTRUE(l10n_info()$`UTF-8`)) invisible(Sys.setlocale("LC_CTYPE", "en_US.UTF-8"))   # české znaky ve skriptech
 Sys.setenv(ETS2_BEZ_WEBU = "1")                                        # u držitele dat se nic nezapisuje do webu
 if (!nzchar(Sys.getenv("ETS2_CENY_DIR")) && dir.exists("../vstupy_verejne/ceny"))
   Sys.setenv(ETS2_CENY_DIR = normalizePath("../vstupy_verejne/ceny"))   # ceny ČSÚ přibalené v balíčku
@@ -41,7 +42,11 @@ unlink(c(EXPORT, OUT), recursive = TRUE); dir.create(EXPORT); dir.create(OUT)
 # Úplný výpis běhu obsahuje i pomocné tabulky, proto jde mimo export (x2_beh.log). Posílá se jen konec při chybě.
 zaznam <- file("x2_beh.log", open = "wt")
 sink(zaznam, split = TRUE); sink(zaznam, type = "message")
-on.exit({ sink(type = "message"); sink(); close(zaznam) }, add = TRUE)
+uklid <- function() {                                   # vrátit výpis do konzole i po chybě (RStudio)
+  while (sink.number() > 0) sink()
+  sink(type = "message"); try(close(zaznam), silent = TRUE)
+}
+tryCatch({
 
 # ==== 1. Kontrola vstupů ====
 source("x1_kontrola_vstupu.R")
@@ -78,7 +83,7 @@ for (f in soubory) {
       male[[basename(f)]] <- data.frame(soubor = basename(f), radek = mal, n_min = nmin[mal],
                                         d[mal, 1, drop = FALSE] |> setNames("skupina"))
       if (POTLACIT) {                                   # hodnoty smazat, počty ve vzorku nechat
-        hodnoty <- setdiff(names(d)[sapply(d, is.numeric)], sloupce_n)
+        hodnoty <- setdiff(names(d)[-1], sloupce_n)     # vše kromě názvu skupiny a počtů ve vzorku
         d[mal, hodnoty] <- NA
       }
     }
@@ -92,8 +97,6 @@ male <- if (length(male)) do.call(rbind, male) else
 readr::write_csv(male, file.path(EXPORT, "02_male_bunky.csv"))
 
 # ==== 4. Manifest a ZIP ====
-verze_git <- tryCatch(system2("git", c("rev-parse", "--short", "HEAD"), stdout = TRUE, stderr = FALSE),
-                      error = function(e) "mimo git")
 writeLines(c(
   paste0("vytvořeno: ", format(Sys.time(), "%Y-%m-%d %H:%M %Z")),
   paste0("SILC_ROK: ", SILC_ROK), paste0("SRU_ROK: ", SRU_ROK),
@@ -102,19 +105,23 @@ writeLines(c(
   paste0("MIN_N: ", MIN_N, " | malých buněk: ", nrow(male), " | potlačeno: ",
          if (POTLACIT) "ano" else "ne (jen označeno v 02_male_bunky.csv)"),
   paste0("souborů: ", length(soubory)),
-  paste0("skripty: ", verze_git,                        # podle md5 poznáme, že běžela stejná verze jako u nás
-         " | md5 09 ", tools::md5sum("09_silc_archetypy.R"),
+  paste0("skripty: md5 09 ",                            # podle md5 poznáme, že běžela stejná verze jako u nás
+         tools::md5sum("09_silc_archetypy.R"),
          " | md5 11 ", tools::md5sum("11_kompenzace_nastroje.R"),
          " | md5 16 ", tools::md5sum("16_citlivost_zakazane_kotle.R")),
   paste0("R: ", R.version.string)), file.path(EXPORT, "00_manifest.txt"))
 
 zip_soubor <- paste0("ets2_agregace_silc", SILC_ROK, "_sru", SRU_ROK, ".zip")
 unlink(zip_soubor)
-utils::zip(zip_soubor, list.files(EXPORT, full.names = TRUE), flags = "-j9q")
+zip_ok <- tryCatch({ suppressWarnings(utils::zip(zip_soubor, list.files(EXPORT, full.names = TRUE), flags = "-j9q"))
+                     file.exists(zip_soubor) }, error = function(e) FALSE)
 unlink(OUT, recursive = TRUE)                           # průběžné výstupy smazat, zůstane jen zkontrolovaný export
 
-cat("\nHOTOVO. K odeslání: ", normalizePath(zip_soubor),
+cat("\nHOTOVO. K odeslání: ",
+    if (zip_ok) normalizePath(zip_soubor) else paste0("složka ", normalizePath(EXPORT),
+      " (ZIP se nepodařilo vytvořit, na Windows chybí program zip: zabalte prosím složku ručně, pravé tlačítko > Odeslat do > Komprimovaná složka)"),
     "\nMalé buňky (pod ", MIN_N, " domácností): ", nrow(male),
     if (POTLACIT) ", hodnoty nahrazeny NA" else ", jen označeny",
     " – seznam v ", file.path(EXPORT, "02_male_bunky.csv"),
     ". Obsah složky ", EXPORT, " prosím projděte podle pravidel vaší instituce.\n", sep = "")
+}, finally = uklid())

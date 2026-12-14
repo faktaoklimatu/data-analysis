@@ -66,12 +66,12 @@
 #     Interval spolehlivosti podílu: bootstrap po domácnostech uvnitř archetypu (prahy pevné).
 #
 # Data a zdroje
-#  - ČSÚ, EU-SILC (verze MF), Hextzp24.csv; číselník Zp24_ext.pdf (Documents/ČSÚ/MF_SILC 2015-2024/Zp2024.zip)
+#  - ČSÚ, EU-SILC (verze MF), Hextzp24.csv; číselník Zp24_ext.pdf
 #  - ČSÚ, Statistika rodinných účtů 2023 (Ru2023e.csv, Ru2023d.csv; číselník Ru2023ext.pdf) https://csu.gov.cz/rodinne_ucty
 #  - Eurostat nrg_pc_202, CZ, I_TAX, NAC, KWH: https://ec.europa.eu/eurostat/databrowser/view/nrg_pc_202/default/table
 #    (metadata ČR: od 2023 realizované ceny = tržby / MWh) https://ec.europa.eu/eurostat/cache/metadata/EN/nrg_pc_202_sims_cz.htm
 #  - Eurostat prc_hicp_aind, CZ, CP0454 a CP0455 https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_aind/default/table
-#  - ČSÚ CEN0101KT01 (elektřina) a týdenní ceny PHM – soubory ve Documents/ČSÚ/ceny (00_stahni_csu.R)
+#  - ČSÚ CEN0101KT01 (elektřina) a týdenní ceny PHM – soubory ve složce cen ČSÚ (ETS2_CENY_DIR)
 #  - ČSÚ, průměrná mzda 2023 43 341 Kč https://csu.gov.cz/rychle-informace/prumerne-mzdy-4-ctvrtleti-2023
 #
 # Spuštění: ze složky R/ (Rscript 09_silc_archetypy.R). Výstupy do OUT_DIR (výchozí output/, mění ETS2_OUT).
@@ -280,8 +280,13 @@ cti_silc <- function(rok, soubor = "H") {
   stop("SILC ", rok, ": soubor ", vzor, " není v žádném ZIPu ve ", SILC_DIR)
 }
 cti_silc_h <- function(rok) cti_silc(rok, "H")
-najdi_sru <- function(rok, typ) list.files(file.path(SRU_DIR, rok), pattern = paste0("^ru", rok, typ, "\\.csv$"),
-                                           ignore.case = TRUE, full.names = TRUE)[1]
+najdi_sru <- function(rok, typ) {           # <SRU_DIR>/<rok>/ru<rok>e.csv, případně kdekoli pod SRU_DIR
+  f <- list.files(file.path(SRU_DIR, rok), pattern = paste0("^ru", rok, typ, "\\.csv$"), ignore.case = TRUE, full.names = TRUE)
+  if (!length(f)) f <- list.files(SRU_DIR, pattern = paste0("^ru", rok, typ, "\\.csv$"), ignore.case = TRUE,
+                                  full.names = TRUE, recursive = TRUE)
+  if (!length(f)) stop("SRÚ ", rok, ": soubor ru", rok, typ, ".csv není ve ", SRU_DIR)
+  f[1]
+}
 
 s <- cti_silc_h(SILC_ROK) %>%
   transmute(DOMAC_ID = num(DOMAC_ID), w = num(PKOEF), osoby = pmax(num(OSOB), 1), sj = num(SJ), DUM = num(DUM),
@@ -329,6 +334,7 @@ e  <- cti(najdi_sru(SRU_ROK, "e")) %>%
 dd_all <- cti(najdi_sru(SRU_ROK, "d")) %>% rename(COICOP = any_of(c("COOICOP", "COICOP"))) %>%
   transmute(DOMACID = num(DOMACID), COICOP = num(COICOP), CENACELK = num(CENACELK))
 dd <- dd_all %>% filter(COICOP %in% c(7221, 7222, 7223))
+if (!nrow(dd) || !any(dd_all$COICOP %in% 4541)) stop("SRÚ: chybí kódy COICOP 7221–7223 (PHM) nebo 4541 (uhlí)")
 # Podíl uhlí ve výdajích za tuhá a kapalná paliva podle skupiny (SRÚ, COICOP 4541 uhlí / 4530+4541+4542+4543+4549),
 # protože SILC má v PALIVA uhlí i dřevo dohromady. Skupiny jako v SILC (VYTAPENI, ZDROJ_ENER mají stejné kódy).
 e_vyt <- cti(najdi_sru(SRU_ROK, "e")) %>%
@@ -552,7 +558,7 @@ print(eru_kraj %>% mutate(podil_ets2 = round(100 * podil_ets2, 1)) %>% arrange(d
 # archetyp TEPLO_ETS1; řádek ETS2/ETS1 rozlišuje sloupec ut_ets2.
 # (Před B3, 25. 11. 2026, dostaly fiktivní náklad za teplo VŠECHNY domácnosti s výdajem za ÚT – i ~1,5 mil. bytů
 # na teple z ETS1 – a ten vstupoval i do mediánu pro práh 2M po ETS2.)
-# POZNÁMKA PRO PŘÍŠTÍ KONTROLU (ověřeno v SILC 2024 a dokumentaci 25. 11. 2026, nález nezávislé kontroly zamítnut):
+# Domovní plynové kotelny (ověřeno v SILC 2024 a dokumentaci):
 # Domácnosti na plyn (ZDROJ_ENER 2) s výdajem za ÚT (~113 tis.) NEMAJÍ domovní plynovou kotelnu jako hlavní zdroj.
 # ZDROJ_ENER se ptá jen u VYTAPENI 2/3 (vlastní/etážové topení, lokální topidla); domovní/bloková kotelna je VYTAPENI 1
 # a palivo u ní SILC nezjišťuje. UT = „ústřední vytápění a teplá voda“ ze zdroje mimo byt; tyto domácnosti platí
@@ -697,7 +703,7 @@ s_dec  <- souhrn(s, decil)
 dz <- s %>% filter(zranitelne)
 s_dz_dec  <- dz %>% group_by(decil) %>% summarise(podil_zranitelnych_pct = round(100 * sum(w_ets2) / sum(dz$w_ets2), 1))
 s_dz_arch <- bind_rows(dz %>% group_by(archetyp), dz %>% mutate(archetyp = "celkem") %>% group_by(archetyp)) %>%
-  summarise(zranitelne_tis = sum(w_ets2) / 1000, podil_zranitelnych_pct = 100 * sum(w_ets2) / sum(dz$w_ets2),
+  summarise(n_vzorek = n(), zranitelne_tis = sum(w_ets2) / 1000, podil_zranitelnych_pct = 100 * sum(w_ets2) / sum(dz$w_ets2),
             prijem_kc_mesic = wmean(prijem_rok, w_ets2) / 12,
             A_ets2_kc_mesic = wmean(A_celkem, w_ets2) / 12, B_ets2_kc_mesic = wmean(B_celkem, w_ets2) / 12,
             A_ets2_pct_prijmu = 100 * sum(A_celkem * w_ets2) / sum(prijem_rok * w_ets2),
@@ -915,7 +921,7 @@ b4 <- tibble(scenar = c("A", "B"),
   mutate(across(where(is.double), ~ round(.x, 1)))
 write_csv(b4, file.path(OUT_DIR, "09_b4_platby_domacnosti.csv")); print(b4)
 
-# --- E2 (podnět Polanecký): zdražení PHM podle velikosti obce a pracovní aktivity, přímo ze SRÚ ---
+# --- E2: zdražení PHM podle velikosti obce a pracovní aktivity, přímo ze SRÚ ---
 # V SILC jsou PHM jen doplněné hot-deckem (RD/BD × kvintil), proto rozdělení podle obce počítáme na dárcích ze SRÚ.
 # Jen domácnosti s autem; náklad ETS2 v základním scénáři (A) vč. DPH, Kč měsíčně.
 e_obec <- cti(najdi_sru(SRU_ROK, "e")) %>% transmute(DOMACID = num(DOMACID), VEL = num(VEL), EA = num(EA))

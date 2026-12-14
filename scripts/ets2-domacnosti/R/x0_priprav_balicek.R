@@ -9,7 +9,7 @@
 
 # ---- Co se balí ----
 SKRIPTY <- c(
-  "00_setup.R", "00_stahni_csu.R",                  # společné nastavení, stažení cen
+  "00_setup.R",                                     # společné nastavení
   "02_parametry.R", "08_ceny_csu.R",                # předpoklady a ceny
   "09_silc_archetypy.R",                            # model domácností (SILC + SRÚ)
   "11_kompenzace_nastroje.R",                       # pravidla kompenzací
@@ -32,7 +32,8 @@ file.copy(list.files("../data/eru", pattern = "^eru_teplo_.*\\.csv$", full.names
 file.copy("../data/eurostat_kalibrace.csv", file.path(cil, "data"))   # záloha, když Eurostat není dostupný
 file.copy("../EXTERNI_BEH.md", cil)
 
-ceny <- list.files(CENY, pattern = "\\.(csv|json)$", full.names = TRUE)
+ceny <- unlist(lapply(c("^CEN0101I_.*\\.csv$", "^CEN0101K_.*\\.csv$", "^ceny_phm_tydenni_[0-9-]+\\.csv$"),   # jen co 08 a 09 čtou
+                      function(v) tail(sort(list.files(CENY, pattern = v, full.names = TRUE)), 1)))
 if (!length(ceny)) stop("Ve ", CENY, " nejsou ceny ČSÚ – spusť 00_stahni_csu.R")
 file.copy(ceny, file.path(cil, "vstupy_verejne", "ceny"))
 

@@ -7,6 +7,9 @@
 # Výstup:    <ETS2_EXPORT>/00_kontrola_vstupu.txt – smí se poslat zpět i samostatně, nejsou v něm data
 # Nastavení: proměnné prostředí, viz EXTERNI_BEH.md
 
+# české znaky ve skriptech: bez UTF-8 lokality je R nepřečte (Windows od R 4.2 má UTF-8 vždy)
+if (!isTRUE(l10n_info()$`UTF-8`)) invisible(Sys.setlocale("LC_CTYPE", "en_US.UTF-8"))
+
 local({
 
   # ==== 1. Nastavení ====
@@ -15,8 +18,12 @@ local({
   SILC_ROK <- as.integer(Sys.getenv("ETS2_SILC_ROK", "2024"))
   SRU_ROK  <- as.integer(Sys.getenv("ETS2_SRU_ROK", "2023"))
   SILC_DIR <- path.expand(Sys.getenv("ETS2_SILC_DIR") %||% CSU_DIR)
+  if (!dir.exists(SILC_DIR)) stop("Nastavte prosím ETS2_SILC_DIR (složka se soubory SILC), viz EXTERNI_BEH.md")
+  if (!dir.exists(path.expand(Sys.getenv("ETS2_SRU_DIR", file.path(CSU_DIR, "SRU")))))
+    stop("Nastavte prosím ETS2_SRU_DIR (složka se soubory SRÚ), viz EXTERNI_BEH.md")
   SRU_DIR  <- path.expand(Sys.getenv("ETS2_SRU_DIR", file.path(CSU_DIR, "SRU")))
-  CENY_DIR <- path.expand(Sys.getenv("ETS2_CENY_DIR", file.path(CSU_DIR, "ceny")))
+  CENY_DIR <- path.expand(Sys.getenv("ETS2_CENY_DIR",                   # v balíčku přibalené ceny ČSÚ
+                 if (dir.exists("../vstupy_verejne/ceny")) "../vstupy_verejne/ceny" else file.path(CSU_DIR, "ceny")))
   EXPORT   <- Sys.getenv("ETS2_EXPORT", "export")
   dir.create(EXPORT, showWarnings = FALSE, recursive = TRUE)
 
@@ -24,8 +31,9 @@ local({
   SILC_H <- c("DOMAC_ID", "PKOEF", "OSOB", "SJ", "DUM", "KRAJ",          # domácnost, váha, velikost, typ domu, kraj
               "VYTAPENI", "ZDROJ_ENER", "AUTO", "NEOCEK_VYD", "CP_PRIJ",   # vytápění, auto, rezerva, čistý příjem
               "ELEKTR", "PLYN", "UT", "PALIVA",                            # výdaje na energie (09)
-              "DUCH_C", "EA", "HM_NOUZE", "NPDUCH", "PBYDL", "PRDUCH", "DOM_EA")   # důchody a dávky (11)
-  SILC_J <- c("DOMAC_ID", "HP_HZAM", "HP_PODN")                          # osoby: kdo pracuje (11)
+              "DUCH_C", "HM_NOUZE", "NPDUCH", "PBYDL", "PRDUCH", "DOM_EA",          # důchody a dávky (11)
+              "ZIVMIN", "NAKLADY", "PRIDAV")                                # nárok na superdávku (11)
+  SILC_J <- c("DOMAC_ID", "HP_HZAM", "HP_PODN", "DDUCH")                 # osoby: kdo pracuje, starobní důchod (11)
   SRU_E  <- c("DOMACID", "PMES", "PKOEFP", "DUM", "AUTO", "KVINTIL", "ZDROJ_ENER", "VEL", "EA")
   SRU_D  <- c("DOMACID", "CENACELK")                                     # + sloupec COICOP (v některých letech „COOICOP“)
 
@@ -36,8 +44,9 @@ local({
   chyba <- function(...) { stav <<- FALSE; log("CHYBA: ", ...) }
 
   hlavicka <- function(f) {                       # názvy sloupců z prvního řádku CSV (středník, uvozovky, BOM)
-    h <- readLines(f, n = 1, encoding = "latin1", warn = FALSE)
-    toupper(gsub('^"|"$', "", strsplit(sub("^﻿", "", h), ";", fixed = TRUE)[[1]]))
+    h <- readLines(f, n = 1, warn = FALSE)
+    h <- sub("^\xef\xbb\xbf", "", h, useBytes = TRUE)     # UTF-8 BOM
+    toupper(gsub('^"|"$', "", strsplit(h, ";", fixed = TRUE)[[1]]))
   }
   radku <- function(f) {                          # počet řádků bez načtení dat do paměti
     n <- 0L; con <- file(f, "r"); on.exit(close(con))
@@ -79,18 +88,43 @@ local({
     }
     if (is.na(f)) chyba("SILC ", SILC_ROK, ": nenalezen ", sb[[1]], "extzp", yy, ".csv ani ZIP s ním ve složce ", SILC_DIR,
                         " (jiný název souboru? nastavte ETS2_SILC_DIR nebo soubor přejmenujte)")
-    else over(paste("SILC", SILC_ROK, sb[[2]]), f, sb[[3]])
+    else {
+      h <- over(paste("SILC", SILC_ROK, sb[[2]]), f, sb[[3]])
+      if (sb[[1]] == "H" && all(c("DUM", "KRAJ", "ZDROJ_ENER", "VYTAPENI", "AUTO", "NEOCEK_VYD") %in% h)) {
+        # kódy, na kterých stojí skupiny domácností; změněný číselník by jinak tiše změnil výsledky
+        d <- utils::read.csv2(f, colClasses = "character", fileEncoding = "windows-1250")
+        names(d) <- toupper(sub("^\\W+", "", names(d)))
+        cis <- function(v) sort(unique(suppressWarnings(as.numeric(d[[v]]))))
+        ocek <- list(DUM = 1:4, ZDROJ_ENER = 1:3, VYTAPENI = 1:3, AUTO = 1, NEOCEK_VYD = 2,
+                     KRAJ = c(11, 21, 31, 32, 41, 42, 51, 52, 53, 61, 62, 71, 72, 81))
+        for (v in names(ocek)) {
+          log("  kódy ", v, ": ", paste(cis(v), collapse = " "))
+          if (!all(ocek[[v]] %in% cis(v))) chyba("SILC ", v, ": chybí očekávané kódy ",
+                                                 paste(setdiff(ocek[[v]], cis(v)), collapse = ", "), " – změnil se číselník?")
+        }
+      }
+    }
   }
 
   # ==== 4. SRÚ: <SRU_DIR>/<rok>/ru<rok>e.csv (domácnosti) a ru<rok>d.csv (výdaje podle COICOP) ====
-  najdi_sru <- function(typ) list.files(file.path(SRU_DIR, SRU_ROK), pattern = paste0("^ru", SRU_ROK, typ, "\\.csv$"),
-                                        ignore.case = TRUE, full.names = TRUE)[1]
+  najdi_sru <- function(typ) list.files(SRU_DIR, pattern = paste0("^ru", SRU_ROK, typ, "\\.csv$"),   # i v podsložkách
+                                        ignore.case = TRUE, full.names = TRUE, recursive = TRUE)[1]
   over(paste("SRÚ", SRU_ROK, "domácnosti (e)"), najdi_sru("e"), SRU_E)
   hd <- over(paste("SRÚ", SRU_ROK, "výdaje (d)"), najdi_sru("d"), SRU_D)
   if (!is.null(hd) && !any(c("COICOP", "COOICOP") %in% hd)) chyba("SRÚ výdaje: chybí sloupec COICOP")
+  if (!is.null(hd) && any(c("COICOP", "COOICOP") %in% hd)) {     # kódy COICOP, které model čte (PHM, tuhá paliva)
+    d <- utils::read.csv2(najdi_sru("d"), colClasses = "character", fileEncoding = "windows-1250")
+    names(d) <- toupper(sub("^\\W+", "", names(d)))
+    k <- suppressWarnings(as.numeric(gsub(",", ".", d[[intersect(c("COICOP", "COOICOP"), names(d))[1]]])))
+    potreba <- c(7221, 7222, 7223, 4530, 4541, 4542, 4543, 4549)
+    pocty <- sapply(potreba, function(x) sum(k == x, na.rm = TRUE))
+    log("SRÚ COICOP (počet řádků): ", paste0(potreba, "=", pocty, collapse = ", "))
+    if (any(pocty[1:3] == 0) || pocty[potreba == 4541] == 0)
+      chyba("SRÚ výdaje: chybí kódy COICOP pro pohonné hmoty (7221–7223) nebo uhlí (4541) – změnil se číselník?")
+  }
 
   # ==== 5. Veřejné vstupy z balíčku ====
-  for (vzor in c("^CEN0101K_.*\\.csv$", "^ceny_phm_tydenni_.*\\.csv$"))
+  for (vzor in c("^CEN0101I_.*\\.csv$", "^CEN0101K_.*\\.csv$", "^ceny_phm_tydenni_.*\\.csv$"))
     if (!length(list.files(CENY_DIR, pattern = vzor))) chyba("ceny ČSÚ: ve ", CENY_DIR, " chybí ", vzor)
 
   phm <- list.files(CENY_DIR, pattern = "^ceny_phm_tydenni_.*\\.csv$", full.names = TRUE)
@@ -98,6 +132,9 @@ local({
     obdobi <- readr::read_csv(tail(sort(phm), 1), show_col_types = FALSE)$obdobi
     if (!any(grepl(paste0("^", SRU_ROK), obdobi))) chyba("ceny PHM ČSÚ neobsahují rok ", SRU_ROK)
   }
+  el <- list.files(CENY_DIR, pattern = "^CEN0101K_.*\\.csv$", full.names = TRUE)
+  if (length(el) && !any(grepl(SILC_ROK, readr::read_csv(tail(sort(el), 1), show_col_types = FALSE)[["Pololetí"]])))
+    chyba("ceny elektřiny ČSÚ neobsahují rok ", SILC_ROK)
 
   eru <- file.path("..", "data", "eru", paste0("eru_teplo_", c(SILC_ROK, SILC_ROK - 1), ".csv"))
   if (!file.exists(eru[1])) log("POZOR: chybí ceny tepla ERÚ ", SILC_ROK, ", použije se ", SILC_ROK - 1,
