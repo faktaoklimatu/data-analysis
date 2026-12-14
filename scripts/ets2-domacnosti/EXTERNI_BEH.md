@@ -18,9 +18,9 @@ Ven jdou jen tabulky, které opravdu použijeme; pomocné a kontrolní výpisy z
 
 Všechny soubory se čtou jako CSV se středníkem v kódování windows-1250, stejně jako soubory distribuované ČSÚ.
 
-## Postup v RStudiu (Windows, Mac i Linux)
+## Postup v konzoli R (RStudio, VS Code, Positron i samotné R; Windows, Mac, Linux)
 
-Rozbalte balíček. V RStudiu spusťte v konzoli (cesty upravte; ve Windows pište lomítka `/`, ne `\`):
+Rozbalte balíček. V konzoli R spusťte (cesty upravte; ve Windows pište lomítka `/`, ne `\`):
 
 ```r
 setwd("C:/cesta/k/ets2-domacnosti/R")          # složka R/ z rozbaleného balíčku
