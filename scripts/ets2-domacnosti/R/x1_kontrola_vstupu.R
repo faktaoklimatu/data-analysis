@@ -23,7 +23,18 @@ local({
     stop("Nastavte prosím ETS2_SRU_DIR (složka se soubory SRÚ), viz EXTERNI_BEH.md")
   SRU_DIR  <- path.expand(Sys.getenv("ETS2_SRU_DIR", file.path(CSU_DIR, "SRU")))
   CENY_DIR <- path.expand(Sys.getenv("ETS2_CENY_DIR",                   # v balíčku přibalené ceny ČSÚ
-                 if (dir.exists("../vstupy_verejne/ceny")) "../vstupy_verejne/ceny" else file.path(CSU_DIR, "ceny")))
+                 if (dir.exists(file.path(CSU_DIR, "ceny"))) file.path(CSU_DIR, "ceny") else "../vstupy_verejne/ceny"))
+  # chybějící ceny ČSÚ stáhne 00_stahni_csu.R (veřejná data, stačí internet)
+  ceny_vzory <- c("^CEN0101I_.*\\.csv$", "^CEN0101K_.*\\.csv$", "^ceny_phm_tydenni_[0-9-]+\\.csv$")
+  if (!all(sapply(ceny_vzory, function(v) length(list.files(CENY_DIR, pattern = v)) > 0))) {
+    message("Ceny ČSÚ ve ", CENY_DIR, " chybí – stahuji aktuální (00_stahni_csu.R) …")
+    dir.create(CENY_DIR, showWarnings = FALSE, recursive = TRUE)
+    Sys.setenv(ETS2_CENY_DIR = normalizePath(CENY_DIR))
+    tryCatch(source("00_stahni_csu.R", local = new.env()),
+             error = function(e) message("Stažení cen selhalo: ", conditionMessage(e)))
+  }
+  CENY_DIR <- normalizePath(CENY_DIR, mustWork = FALSE)
+  Sys.setenv(ETS2_CENY_DIR = CENY_DIR)                                   # 08 a 09 pak čtou stejnou složku
   EXPORT   <- Sys.getenv("ETS2_EXPORT", "export")
   dir.create(EXPORT, showWarnings = FALSE, recursive = TRUE)
 

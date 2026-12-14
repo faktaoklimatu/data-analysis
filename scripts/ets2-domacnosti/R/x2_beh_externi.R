@@ -14,8 +14,6 @@
 # ==== 0. Nastavení ====
 if (!isTRUE(l10n_info()$`UTF-8`)) invisible(Sys.setlocale("LC_CTYPE", "en_US.UTF-8"))   # české znaky ve skriptech
 Sys.setenv(ETS2_BEZ_WEBU = "1")                                        # u držitele dat se nic nezapisuje do webu
-if (!nzchar(Sys.getenv("ETS2_CENY_DIR")) && dir.exists("../vstupy_verejne/ceny"))
-  Sys.setenv(ETS2_CENY_DIR = normalizePath("../vstupy_verejne/ceny"))   # ceny ČSÚ přibalené v balíčku
 
 EXPORT   <- Sys.getenv("ETS2_EXPORT", "export");         Sys.setenv(ETS2_EXPORT = EXPORT)   # co se posílá
 OUT      <- Sys.getenv("ETS2_OUT", "output_externi");    Sys.setenv(ETS2_OUT = OUT)         # průběžné výstupy, na konci se smažou

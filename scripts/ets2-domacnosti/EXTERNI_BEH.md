@@ -1,7 +1,7 @@
 # ETS2 a domácnosti – výpočet u držitele mikrodat SILC a SRÚ (HBS)
 
 Fakta o klimatu nemají přístup k mikrodatům EU-SILC ani Statistiky rodinných účtů (SRÚ, HBS) za rok 2025.
-Tento balíček obsahuje skripty v R a veřejné vstupy (ceny ČSÚ, ceny tepla ERÚ, energetická bilance Eurostatu).
+Tento balíček obsahuje skripty v R a veřejné vstupy (ceny tepla ERÚ, energetická bilance Eurostatu); aktuální ceny ČSÚ si stáhne sám.
 Mikrodata zůstávají u vás. Ven odchází jen ZIP se souhrnnými tabulkami. Ty mají nejvýš desítky řádků,
 nemají žádné identifikátory a hodnoty v malých buňkách (pod 30 domácností ve vzorku) jsou nahrazené prázdnými.
 Ven jdou jen tabulky, které opravdu použijeme; pomocné a kontrolní výpisy zůstávají u vás.
@@ -9,8 +9,9 @@ Ven jdou jen tabulky, které opravdu použijeme; pomocné a kontrolní výpisy z
 ## Co je potřeba
 
 - **R 4.2 nebo novější** s balíčky `dplyr`, `tidyr`, `readr` a `readxl`. Chybějící se při prvním spuštění
-  doinstalují z CRAN, k tomu je potřeba internet. Jinak internet potřeba není: bez něj se místo čerstvé
-  energetické bilance Eurostatu použije přibalená.
+  doinstalují z CRAN. Internet je potřeba i pro ceny energií a pohonných hmot: kontrola vstupů si je
+  při prvním spuštění sama stáhne z veřejných dat ČSÚ (skript `00_stahni_csu.R`) do `vstupy_verejne/ceny`.
+  Bez internetu se místo čerstvé energetické bilance Eurostatu použije přibalená.
 - Soubory SILC od ČSÚ: domácnosti `Hextzp<rok>.csv` a osoby `Jextzp<rok>.csv` (např. `Hextzp25.csv`, `Jextzp25.csv`),
   rozbalené nebo v ZIPu, i v podsložkách.
 - Soubory SRÚ: `ru<rok>e.csv` (domácnosti) a `ru<rok>d.csv` (výdaje podle COICOP), např. `ru2025e.csv`.
@@ -47,7 +48,7 @@ Rscript x2_beh_externi.R
 ## Co se stane
 
 **1. Kontrola vstupů** ověří, že existují soubory, potřebné sloupce, kódy COICOP a číselníky (typ domu,
-zdroj energie, kraj) a že přibalené ceny pokrývají zvolené roky. Do protokolu zapíše jen názvy souborů,
+zdroj energie, kraj) a že ceny ČSÚ (případně je stáhne) pokrývají zvolené roky. Do protokolu zapíše jen názvy souborů,
 počty řádků a seznam kódů, žádná data za domácnosti. Výsledek je v `export/00_kontrola_vstupu.txt`.
 Pokud nahlásí chybu, pošlete nám prosím tento soubor.
 
