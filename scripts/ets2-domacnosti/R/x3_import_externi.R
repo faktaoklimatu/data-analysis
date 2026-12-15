@@ -21,10 +21,10 @@ if (nrow(male)) { cat("\nMalé buňky (v textu nepoužívat jako samostatné č�
 
 # ==== 2. Nahradit výstupy 09, 11 a 16 (staré zálohovat) ====
 zaloha <- file.path(OUT_DIR, paste0("_pred_importem_", format(Sys.time(), "%Y%m%d_%H%M")))
-stare <- list.files(OUT_DIR, pattern = "^(09|11|16)_", full.names = TRUE)
+stare <- list.files(OUT_DIR, pattern = "^(09|11|16|17)_", full.names = TRUE)
 if (length(stare)) { dir.create(zaloha); file.rename(stare, file.path(zaloha, basename(stare))) }
 
-nove <- list.files(tmp, pattern = "^(09|11|16)_", full.names = TRUE)
+nove <- list.files(tmp, pattern = "^(09|11|16|17)_", full.names = TRUE)
 file.copy(nove, OUT_DIR, overwrite = TRUE)
 cat("\nImportováno", length(nove), "souborů do", OUT_DIR, if (length(stare)) paste("| záloha:", zaloha), "\n")
 

@@ -14,6 +14,7 @@ SKRIPTY <- c(
   "09_silc_archetypy.R",                            # model domácností (SILC + SRÚ)
   "11_kompenzace_nastroje.R",                       # pravidla kompenzací
   "16_citlivost_zakazane_kotle.R",                  # rozpětí pro zakázané kotle
+  "17_doplnky_texty.R",                             # drobné ukazatele citované v textech
   "x1_kontrola_vstupu.R", "x2_beh_externi.R")       # běh u držitele dat
 
 # ---- Složka balíčku v dočasném adresáři ----

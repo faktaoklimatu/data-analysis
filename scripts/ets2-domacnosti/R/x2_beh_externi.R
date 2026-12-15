@@ -7,7 +7,7 @@
 #
 # Kroky:
 #   1. kontrola vstupů (x1_kontrola_vstupu.R)
-#   2. výpočet: ceny (08) -> model domácností (09) -> kompenzace (11) -> rozpětí pro zakázané kotle (16)
+#   2. výpočet: ceny (08) -> model domácností (09) -> kompenzace (11) -> ukazatele do textů (17) -> rozpětí pro zakázané kotle (16)
 #   3. kontrola souhrnných tabulek: žádné identifikátory, rozumný počet řádků, malé buňky potlačit
 #   4. manifest (verze skriptů, nastavení) a ZIP k odeslání
 
@@ -26,14 +26,16 @@ EXPORT_SOUBORY <- c(
   # 09 – domácnosti a zranitelnost
   "09_silc_archetypy.csv", "09_silc_zranitelne_archetyp.csv", "09_silc_prahy.csv", "09_silc_decily.csv",
   "09_silc_ostatni.csv", "09_silc_teplo_ets1.csv", "09_e4_ostatni_zranitelne.csv", "09_e1_rozptyl_vytapeni.csv",
-  "09_phm_rozptyl.csv", "09_phm_zdrazeni.csv", "09_sru_phm_typova.csv", "09_b4_platby_domacnosti.csv",
+  "09_phm_rozptyl.csv", "09_phm_zdrazeni.csv", "09_sru_phm_typova.csv", "09_b4_platby_domacnosti.csv", "09_e2_phm_obec.csv",
   # 11 – kompenzace
   "11_kompenzace_nastroje.csv", "11_kompenzace_parametry.csv", "11_castky_podle_roku.csv", "11_prubeh_platby.csv",
   "11_prubeh_platby_teplo_vse.csv", "11_prubeh_paq.csv", "11_rezerva_dom_ea.csv", "11_rd_uhli_plna.csv",
   "11_prijemci_starobni.csv", "11_superdavka_narok.csv", "11_superdavka_narok_duchodce.csv",
   "11_rd_zdroj_prijem.csv", "11_cerpani.csv",
   # 16 – zakázané kotle
-  "16_citlivost_zakazane_kotle.csv")
+  "16_citlivost_zakazane_kotle.csv",
+  # 17 – drobné ukazatele do textů
+  "17_doplnky_texty.csv")
 
 unlink(c(EXPORT, OUT), recursive = TRUE); dir.create(EXPORT); dir.create(OUT)
 
@@ -55,6 +57,7 @@ t0 <- Sys.time()
 source("08_ceny_csu.R", echo = FALSE)                  # aktuální ceny PHM (čte je 02_parametry.R)
 source("09_silc_archetypy.R", echo = FALSE)            # domácnosti, náklad ETS2, zranitelné domácnosti
 source("11_kompenzace_nastroje.R", echo = FALSE)       # pravidla platby, náklady, srovnání s jinými návrhy
+source("17_doplnky_texty.R", echo = FALSE)            # drobné ukazatele citované v textech
 source("16_citlivost_zakazane_kotle.R", echo = FALSE)  # rozpětí pro 100–150 tis. zakázaných kotlů
 cat("\nVýpočet trval", round(difftime(Sys.time(), t0, units = "mins"), 1), "min\n")
 
@@ -106,7 +109,7 @@ writeLines(c(
   paste0("skripty: md5 09 ",                            # podle md5 poznáme, že běžela stejná verze jako u nás
          tools::md5sum("09_silc_archetypy.R"),
          " | md5 11 ", tools::md5sum("11_kompenzace_nastroje.R"),
-         " | md5 16 ", tools::md5sum("16_citlivost_zakazane_kotle.R")),
+         " | md5 16 ", tools::md5sum("16_citlivost_zakazane_kotle.R"), " | md5 17 ", tools::md5sum("17_doplnky_texty.R")),
   paste0("R: ", R.version.string)), file.path(EXPORT, "00_manifest.txt"))
 
 zip_soubor <- paste0("ets2_agregace_silc", SILC_ROK, "_sru", SRU_ROK, ".zip")
