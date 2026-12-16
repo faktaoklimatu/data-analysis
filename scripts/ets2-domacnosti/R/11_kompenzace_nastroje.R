@@ -503,6 +503,21 @@ castky_roky <- tibble(skupina = c("RD tuhá paliva", "RD plyn", "byt plyn", "tep
   mutate(kc_mesic = zaokr10(plna * podil)) |> select(skupina, rok, kc_mesic) |>
   tidyr::pivot_wider(names_from = rok, values_from = kc_mesic)
 print(castky_roky); write_csv(castky_roky, file.path(OUT_DIR, "11_castky_podle_roku.csv"))
+# Totéž pro domácnosti s důchodcem (16. 12. 2026, do tabulky částek): od roku 2029 platba minus jejich skutečná
+# valorizace (val, sekce 11), nejméně 0. Jen domácnosti s plnou částkou (taper 1, bez zakázaného kotle), vážený průměr
+# Kč/měsíc a podíl, kterým platba po odečtu klesne na nulu. Valorizaci samotnou (val_kc_mesic) dostanou všechny.
+sk_tab <- ifelse(pop$drevo_narok | skup_p %in% "RD uhlí", "RD tuhá paliva",
+                 c(`RD plyn` = "RD plyn", `byt plyn` = "byt plyn", teplo = "teplo plyn", `teplo uhlí` = "teplo uhlí")[skup_p])
+k_dp <- pop$n_duch > 0 & taper == 1 & !pop$zakazany & !is.na(sk_tab) & nas_p > 0
+castky_duch <- bind_rows(lapply(names(PRUBEH_P), function(r) {
+  pl <- pmax(0, PRUBEH_P[[r]] * nas_p - val * (as.numeric(r) >= 2029))
+  tibble(skupina = sk_tab[k_dp], w = wz[k_dp], pl = pl[k_dp], v = val[k_dp]) |>
+    group_by(skupina) |>
+    summarise(rok = as.integer(r), kc_mesic = zaokr10(sum(pl * w) / sum(w) / 12),
+              nula_pct = round(100 * sum(w[pl < 1]) / sum(w), 1), val_kc_mesic = zaokr10(sum(v * w) / sum(w) / 12),
+              n_vazene_tis = round(sum(w) / 1000, 1), .groups = "drop")
+}))
+print(castky_duch); write_csv(castky_duch, file.path(OUT_DIR, "11_castky_podle_roku_duchodci.csv"))
 # částka pro pásma tepla (u biomasy jen orientačně – mimo nárok)
 TEPLO_PASMA |>
   mutate(castka_kc_mesic = c(`biomasa` = zaokr10(T_PRUM$A * EF_P[["biomasa"]] / EF_VYBER),

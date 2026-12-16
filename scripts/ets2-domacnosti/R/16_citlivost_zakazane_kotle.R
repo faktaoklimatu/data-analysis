@@ -2,10 +2,11 @@
 #
 # Kotle 1. a 2. emisní třídy jsou zakázané od 1. 9. 2024 a domácnost s nimi platbu nedostane.
 # Kolik jich ještě topí, nikdo přesně neví: MŽP uvádělo 150 tis. těsně před zákazem, odhady z roku 2026 100–150 tis.
-# Hlavní výpočet (11) počítá se 150 tis. Tento skript spustí 11 ještě jednou pro 100 a 150 tis. (ZAK_KOTLE_TIS)
+# Náš odhad z kotlů 2022 (Lyčka) a prodejů 2023–2025 (MPO, Kotle na tuhá paliva 2025): v roce 2028 asi 60–200 tis.
+# Hlavní výpočet (11) počítá se 150 tis. Tento skript spustí 11 ještě jednou pro 60, 100, 150 a 200 tis. (ZAK_KOTLE_TIS)
 # a vytáhne čísla, která text uvádí jako rozpětí: domácnosti bez platby, z toho zranitelné, náklad platby.
 #
-# Hlavní výstupy 11 v OUT_DIR se nepřepisují (běhy jdou do podsložek c_kotle_100, c_kotle_150).
+# Hlavní výstupy 11 v OUT_DIR se nepřepisují (běhy jdou do podsložek c_kotle_60 až c_kotle_200).
 # Výstup: 16_citlivost_zakazane_kotle.csv
 
 # ==== 1. Data domácností z 09 (pokud ještě nejsou v paměti) ====
@@ -13,8 +14,8 @@ OUT_HLAVNI <- if (exists("OUT_DIR")) OUT_DIR else "output"
 if (!exists("s") || !is.data.frame(s) || !"f_teplo_ets2" %in% names(s)) source("09_silc_archetypy.R", echo = FALSE)
 OUT_HLAVNI <- if (exists("OUT_DIR")) OUT_DIR else OUT_HLAVNI
 
-# ==== 2. Skript 11 pro obě hranice ====
-citl <- lapply(c(100, 150), function(k) {
+# ==== 2. Skript 11 pro každý počet kotlů ====
+citl <- lapply(c(60, 100, 150, 200), function(k) {
   ZAK_KOTLE_TIS <<- k                                         # čte 11_kompenzace_nastroje.R
   OUT_DIR <<- file.path(OUT_HLAVNI, paste0("c_kotle_", k))
   dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
