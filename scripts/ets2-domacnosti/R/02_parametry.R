@@ -32,6 +32,8 @@ p$SCEN <- c(A_hranice_45EUR2020 = 45 * p$HICP_INDEX,         # základní scén�
             B_futures_Dec28     = 76.47)                     # citlivost
 p$FX  <- 24.2                                                # Kč/€ v roce 2028, prognóza ČNB podzim 2026 (odkaz u příjmů níže)
 p$VAT <- c(std = 1.21, teplo = 1.12)                         # DPH: paliva 21 %, teplo 12 % (zákon 235/2004 Sb.)
+# podíly na celostátním výnosu DPH od 1. 1. 2026 (zákon 243/2000 Sb., o rozpočtovém určení daní; schéma RUD 2026, Finanční správa)
+p$RUD_DPH <- c(stat = 0.6384, kraje = 0.1023, obce = 0.2593)
 
 # ==== 2. Vývoj emisí v sektorech ETS2 (výnos z povolenek 2028–2032, 13_data_web.R) ====
 # Od posledního roku inventury: budovy −3 % ročně (trend 2015–2024 −4 %, rok 2024 teplý), doprava 0 %

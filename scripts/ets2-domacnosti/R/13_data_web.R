@@ -19,10 +19,27 @@ if (!exists("WEB_DIR")) source("00_setup.R")
 web <- file.path(WEB_DIR, "_data", "ets2")
 zaokr <- function(x, d = 0) floor(x * 10^d + 0.5) / 10^d   # běžné zaokrouhlení (R round() zaokrouhluje 0,5 k sudé)
 dir.create(web, showWarnings = FALSE, recursive = TRUE)
+# Eurostat se stahuje živě; každá úspěšně stažená tabulka se uloží do ../data/eurostat/ a při výpadku API
+# (např. HTTP 500, 16. 12. 2026) se použije uložená kopie, aby výpadek nezablokoval přepočet ostatních grafů.
+EUROSTAT_CACHE <- "../data/eurostat"
 eurostat <- function(tab, klic, od = 2005) {
   url <- sprintf("https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/%s/%s?format=SDMX-CSV&startPeriod=%s", tab, klic, od)
-  read_csv(url, show_col_types = FALSE, col_types = cols(.default = "c")) |>
-    mutate(rok = TIME_PERIOD, hodnota = as.numeric(OBS_VALUE))
+  k <- gsub("[^A-Za-z0-9_-]", "_", klic); if (nchar(k) > 60) k <- paste0(substr(k, 1, 30), "_", rlang::hash(klic))
+  soubor <- file.path(EUROSTAT_CACHE, paste0(tab, "_", k, "_", od, ".csv"))
+  d <- NULL
+  for (pokus in 1:6) {   # API občas vrací HTTP 500 nahodile; po několika pokusech uložená kopie
+    d <- tryCatch(read_csv(url, show_col_types = FALSE, col_types = cols(.default = "c")), error = function(e) NULL)
+    if (!is.null(d)) break
+    Sys.sleep(5)
+  }
+  if (!is.null(d)) {
+    dir.create(EUROSTAT_CACHE, showWarnings = FALSE, recursive = TRUE); write_csv(d, soubor)
+  } else {
+    if (!file.exists(soubor)) stop("Eurostat nedostupný a chybí uložená kopie: ", soubor)
+    cat("Eurostat nedostupný, beru uloženou kopii", soubor, "\n")
+    d <- read_csv(soubor, show_col_types = FALSE, col_types = cols(.default = "c"))
+  }
+  d |> mutate(rok = TIME_PERIOD, hodnota = as.numeric(OBS_VALUE))
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -586,18 +603,24 @@ financovani <- financovani |> mutate(mld = case_when(
   radek == "dph" & pohled == "obdobi" ~ zaokr(dph_vyt_tok + dph_phm_tok, 2),
   radek == "dph" & pohled == "rok" ~ zaokr((dph_vyt_tok + dph_phm_tok) / length(ROKY), 2), TRUE ~ mld))
 write_csv(financovani, file.path(web, "financovani.csv"))
+stopifnot(abs(sum(p$RUD_DPH) - 1) < 1e-9)
+dph_tok <- dph_vyt_tok + dph_phm_tok
+# Sankey (16. 12. 2026): plátci -> povolenky ETS2 a DPH -> kam jdou peníze -> na co.
+# DPH bez účelové vazby se dělí mezi stát, kraje a obce podle zákona o rozpočtovém určení daní (p$RUD_DPH);
+# státní rozpočet = výnos z povolenek (účelově vázaný na klima a sociální, směrnice o ETS čl. 30d odst. 6) + státní podíl DPH.
+# Do 4. sloupce jde jen vázaná část; podíl DPH ve státním rozpočtu žádný tok dál nemá.
+UZ_STAT <- "Státní rozpočet"
 tok <- tribble(
   ~zdroj,                         ~cil,                         ~mld,
-  # DPH z vyšších cen paliv u domácností (oddíl DPH výše) jde do běžného rozpočtu bez účelové vazby; u aut jen PHM domácností
-  # (SRÚ), firmy si DPH odečtou. Uvedeno první, aby uzel DPH stál v grafu nahoře.
-  "Vytápění domácností",          "DPH", dph_vyt_tok,
-  "Osobní auta",                  "DPH", dph_phm_tok,
-  # DPH bez účelové vazby; dělí se mezi stát, kraje a obce (zákon o rozpočtovém určení daní)
-  "DPH",                          "Rozpočty státu, krajů a obcí", dph_vyt_tok + dph_phm_tok,
+  # ETS1 2026 jako první řádek, aby uzel stál v grafu úplně nahoře
+  "Povolenky ETS1 (2026)",        "Sociální klimatický fond",   SKF_2026_EUR * SKF_PODIL_CZ * p$FX / 1e9,
   "Vytápění domácností",          "Povolenky ETS2",             platby[["domacnosti_vytapeni"]],
   "Osobní auta",                  "Povolenky ETS2",             platby[["auta"]],
   "Nákladní doprava",             "Povolenky ETS2",             platby[["nakladni"]],
   "Vytápění služeb a úřadů",      "Povolenky ETS2",             platby[["sluzby"]],
+  # DPH z vyšších cen paliv u domácností (oddíl DPH výše), u aut jen PHM domácností (SRÚ); firmy si DPH odečtou
+  "Vytápění domácností",          "DPH",                        dph_vyt_tok,
+  "Osobní auta",                  "DPH",                        dph_phm_tok,
   # Fond pro Česko (1. 12. 2026, přesně podle zdrojů): Česko dostává 2,40 % fondu (příloha II nař. 2023/955) z každého zdroje:
   # 2026 výnos z 50 mil. povolenek ETS1 (čl. 10a odst. 8b směrnice, pro rok 2026 podle čl. 2 nař. 2026/667; strop 4,0 mld. €),
   # 2027 strop 10,9 mld. € (čl. 30d odst. 4) – pokryje dřívější prodej: dražby ETS2 pro fond od roku 2027, 450 mil. povolenek
@@ -606,15 +629,17 @@ tok <- tribble(
   # Z dražeb 2028–2032 přispějí čeští odběratelé podle podílu na referenčních emisích (PODIL_CZ_ETS2, 2,5 %), Česko dostane 2,40 %;
   # rozdíl jde fondům ostatních států.
   "Povolenky ETS2",               "Sociální klimatický fond",   skf_z_ets2 * SKF_PODIL_CZ,
-  "Povolenky ETS1 (2026)",        "Sociální klimatický fond",   SKF_2026_EUR * SKF_PODIL_CZ * p$FX / 1e9,
-  "Povolenky ETS2",               "Státní rozpočet (jen klima a sociální)",            rozpocet,
-  # fondům ostatních států (rozdíl 2,48 % vs. 2,40 % fondu) a jejich rozpočtům (čeští plátci nad podíl Česka na výnosu);
-  # až za rozpočtem, aby uzel stál v grafu dole
+  "Povolenky ETS2",               UZ_STAT,                      rozpocet,
+  "DPH",                          UZ_STAT,                      dph_tok * p$RUD_DPH[["stat"]],
+  # fondům ostatních států (rozdíl 2,48 % vs. 2,40 % fondu) a jejich rozpočtům (čeští plátci nad podíl Česka na výnosu)
   "Povolenky ETS2",               "Ostatní státy EU",           do_fondu - skf_z_ets2 * SKF_PODIL_CZ + jinym_statum,
-  "Sociální klimatický fond",     "Investice z plánu",          fond_eu,
-  "Státní rozpočet (jen klima a sociální)",              "Investice z plánu",          inv - fond_eu,
-  "Státní rozpočet (jen klima a sociální)",              "Přímé platby",               pp,
-  "Státní rozpočet (jen klima a sociální)",              "Další klimatická a sociální opatření",             rozpocet - plan_stat) |>
+  "DPH",                          "Kraje",                      dph_tok * p$RUD_DPH[["kraje"]],
+  "DPH",                          "Obce",                       dph_tok * p$RUD_DPH[["obce"]],
+  "Sociální klimatický fond",     "Investice do dekarbonizace", fond_eu,
+  UZ_STAT,                        "Investice do dekarbonizace", inv - fond_eu,
+  UZ_STAT,                        "Přímé platby",               pp,
+  # zbytek účelově vázaného výnosu: o použití rozhodne vláda (renovace, doprava, sociální opatření podle čl. 30d odst. 6)
+  UZ_STAT,                        "Další klimatická a sociální opatření", rozpocet - plan_stat) |>
   mutate(mld = zaokr(mld, 1),
          # přímé platby: dolní mez při rozumně optimistickém čerpání (cerpani.csv), horní = požádají všichni
          mld_min = ifelse(cil == "Přímé platby", zaokr(cerp$naklad_2028_2032_mld[cerp$varianta == "dolni"], 1), NA))
