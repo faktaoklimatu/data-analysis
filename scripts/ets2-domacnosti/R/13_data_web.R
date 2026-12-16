@@ -635,11 +635,11 @@ tok <- tribble(
   "Povolenky ETS2",               "Ostatní státy EU",           do_fondu - skf_z_ets2 * SKF_PODIL_CZ + jinym_statum,
   "DPH",                          "Kraje",                      dph_tok * p$RUD_DPH[["kraje"]],
   "DPH",                          "Obce",                       dph_tok * p$RUD_DPH[["obce"]],
-  "Sociální klimatický fond",     "Investice do dekarbonizace", fond_eu,
-  UZ_STAT,                        "Investice do dekarbonizace", inv - fond_eu,
-  UZ_STAT,                        "Přímé platby",               pp,
-  # zbytek účelově vázaného výnosu: o použití rozhodne vláda (renovace, doprava, sociální opatření podle čl. 30d odst. 6)
-  UZ_STAT,                        "Rozhodne vláda",                       rozpocet - plan_stat) |>
+  "Sociální klimatický fond",     "Investice do dekarbonizace (SKP)", fond_eu,
+  UZ_STAT,                        "Investice do dekarbonizace (SKP)", inv - fond_eu,
+  # zbytek výnosu (rozpocet - plan_stat) a státní podíl DPH zůstávají ve státním rozpočtu bez dalšího toku (17. 12. 2026):
+  # směrnice nevyžaduje doplňkovost, stát může započítat i dnešní výdaje; graf je kreslí jako bílou část uzlu
+  UZ_STAT,                        "Přímé platby",               pp) |>
   mutate(mld = zaokr(mld, 1),
          # přímé platby: dolní mez při rozumně optimistickém čerpání (cerpani.csv), horní = požádají všichni
          mld_min = ifelse(cil == "Přímé platby", zaokr(cerp$naklad_2028_2032_mld[cerp$varianta == "dolni"], 1), NA))
