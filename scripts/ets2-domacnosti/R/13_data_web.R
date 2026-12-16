@@ -639,7 +639,7 @@ tok <- tribble(
   UZ_STAT,                        "Investice do dekarbonizace", inv - fond_eu,
   UZ_STAT,                        "Přímé platby",               pp,
   # zbytek účelově vázaného výnosu: o použití rozhodne vláda (renovace, doprava, sociální opatření podle čl. 30d odst. 6)
-  UZ_STAT,                        "Další klimatická a sociální opatření", rozpocet - plan_stat) |>
+  UZ_STAT,                        "Rozhodne vláda",                       rozpocet - plan_stat) |>
   mutate(mld = zaokr(mld, 1),
          # přímé platby: dolní mez při rozumně optimistickém čerpání (cerpani.csv), horní = požádají všichni
          mld_min = ifelse(cil == "Přímé platby", zaokr(cerp$naklad_2028_2032_mld[cerp$varianta == "dolni"], 1), NA))
