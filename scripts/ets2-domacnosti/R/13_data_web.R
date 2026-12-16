@@ -302,18 +302,21 @@ tc_ceny <- tc |> left_join(plyn_c, by = "rok") |> left_join(elek_c, by = "rok") 
 stopifnot(!anyNA(tc_ceny))
 print(as.data.frame(tc_ceny)); write_csv(tc_ceny, file.path(web, "tc_ceny.csv"))
 
-# Roční náklad na teplo pro rodinný dům (graf v dílu I, komentář 39, 7. 12. 2026): 12_cena_tepla.csv × SPOTREBA_RD_MWH
-# užitečného tepla. Rozpětí: TČ pásmo DE SCOP 3,0 až DD SCOP 2,5 (sazba pro TČ), uhlí kotel 65 % až 55 %; plyn jeden kotel.
-SPOTREBA_RD_MWH <- 15
+# Roční náklad na teplo pro rodinný dům (graf v dílu I a ve shrnutí): 12_cena_tepla.csv × potřeba užitečného tepla.
+# Dům: rodinný dům třídy E (120 m², 1980) z Analýzy opatření pro dekarbonizaci domácností v ČR (Fakta o klimatu,
+# 7/2026, dataset verze 2026-07-02, list „Budovy: kontexty budov“): 25 MWh tepla ročně; po renovaci se zateplením
+# (list „Budovy: opatření kompletně“) spotřeba plynu 12 MWh × účinnost 1,05 = 12,6 MWh tepla (u uhlí 15 × 0,85 ≈ 12,75).
+# Rozpětí: TČ pásmo DE SCOP 3,0 až DD SCOP 2,5 (sazba pro TČ), uhlí kotel 65 % až 55 %; plyn jeden kotel.
+DUM_RD_MWH <- c("Nezateplený dům" = 25, "Po zateplení" = 12.6)
 ct <- read_csv(file.path(OUT_DIR, "12_cena_tepla.csv"), show_col_types = FALSE)
-rng <- function(pat, col) range(ct[[col]][grepl(pat, ct$zdroj)]) * SPOTREBA_RD_MWH * 1000   # Kč/kWh × kWh
-cena_tepla <- tibble(
-  zdroj = c("Tepelné čerpadlo", "Plynový kotel", "Kotel na uhlí"),
-  dnes_od = c(rng("čerpadlo, pásmo D[DE] .*SCOP (2,5|3,0)", "dnes_kc_kwh_tepla")[1], rng("plynový", "dnes_kc_kwh_tepla")[1], rng("uhlí", "dnes_kc_kwh_tepla")[1]),
-  dnes_do = c(rng("čerpadlo, pásmo D[DE] .*SCOP (2,5|3,0)", "dnes_kc_kwh_tepla")[2], rng("plynový", "dnes_kc_kwh_tepla")[2], rng("uhlí", "dnes_kc_kwh_tepla")[2]),
-  ets2_od = c(rng("čerpadlo, pásmo D[DE] .*SCOP (2,5|3,0)", "ets2_kc_kwh_tepla")[1], rng("plynový", "ets2_kc_kwh_tepla")[1], rng("uhlí", "ets2_kc_kwh_tepla")[1]),
-  ets2_do = c(rng("čerpadlo, pásmo D[DE] .*SCOP (2,5|3,0)", "ets2_kc_kwh_tepla")[2], rng("plynový", "ets2_kc_kwh_tepla")[2], rng("uhlí", "ets2_kc_kwh_tepla")[2])) |>
-  mutate(across(-zdroj, ~ round(.x / 100) * 100))   # Kč/rok, zaokrouhleno na stovky
+ZDROJE <- c("Tepelné čerpadlo" = "čerpadlo, pásmo D[DE] .*SCOP (2,5|3,0)", "Plynový kotel" = "plynový", "Kotel na uhlí" = "uhlí")
+cena_tepla <- tidyr::expand_grid(zdroj = names(ZDROJE), dum = names(DUM_RD_MWH)) |>
+  rowwise() |>
+  mutate(k = list(grepl(ZDROJE[[zdroj]], ct$zdroj)), mwh = DUM_RD_MWH[[dum]],
+         dnes_od = min(ct$dnes_kc_kwh_tepla[k]) * mwh * 1000, dnes_do = max(ct$dnes_kc_kwh_tepla[k]) * mwh * 1000,
+         ets2_od = min(ct$ets2_kc_kwh_tepla[k]) * mwh * 1000, ets2_do = max(ct$ets2_kc_kwh_tepla[k]) * mwh * 1000) |>
+  ungroup() |> select(zdroj, dum, mwh, dnes_od:ets2_do) |>
+  mutate(across(dnes_od:ets2_do, ~ round(.x / 100) * 100))   # Kč/rok, zaokrouhleno na stovky
 print(cena_tepla); write_csv(cena_tepla, file.path(web, "cena_tepla_rd.csv"))
 # ---------------------------------------------------------------------------------------------
 # 7. Primární, konečná a užitečná energie domácností podle zdroje, PJ (prototyp)
