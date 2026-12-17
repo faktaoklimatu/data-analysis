@@ -154,8 +154,8 @@ def process_row(row: pd.Series, df_mf: pd.DataFrame, df_chp: pd.DataFrame, df_ip
                     "application_id": mf_id,
                     # Fall back to the long name if the short name has not
                     # been filled in yet (common for recently added calls).
-                    "name": nan_default(mf_row.ShortName, mf_row.LongName),
-                    "long_name": mf_row.LongName,
+                    "name": nan_default(mf_row.ShortName, nan_default(mf_row.LongName, mf_row.Call)),
+                    "long_name": nan_default(mf_row.LongName, mf_row.Call),
                     "amount": round(mf_row["Amount"]),
                     "amount_original": round(mf_row["AmountOriginal"]),
                     "paid_percent": round(mf_row["AmountPaid"] / mf_row["Amount"] * 100),
@@ -327,7 +327,10 @@ def read_modernisation_fund_projects(filename: str | Path) -> pd.DataFrame:
     df["Amount"] = df["Amount"].div(1e6)
     df["AmountOriginal"] = df["AmountOriginal"].div(1e6)
     df["AmountPaid"] = df["AmountPaid"].div(1e6)
-    df["LongName"] = df["LongName"].apply(lambda s: re.sub("\\s+", " ", s))
+    # Rows appended by sync_modfond.py have no name until filled in by hand.
+    df["LongName"] = df["LongName"].apply(
+        lambda s: re.sub("\\s+", " ", s) if isinstance(s, str) else np.nan
+    )
 
     return df
 

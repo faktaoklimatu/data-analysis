@@ -21,8 +21,10 @@ echo "Downloaded to $OUTFILE.csv"
 { head -n 1 "$OUTFILE.csv"; grep "ModF" "$OUTFILE.csv"; } > "$OUTFILE.ModF.csv"
 echo "Filtered to only ModF entries in $OUTFILE.ModF.csv"
 
-# Keep only lines containing "HEAT" or "I+"
-{ head -n 1 "$OUTFILE.csv"; grep -E "HEAT|I\+" "$OUTFILE.csv"; } > "$OUTFILE.CHP.csv"
+# Keep only lines of the ModF calls HEAT and I+ (match the call, not just
+# "HEAT", which also matched an applicant named "ZITA HEATH"; older calls use
+# an en dash, "ModF – HEAT č. 2/2021")
+{ head -n 1 "$OUTFILE.csv"; grep -E "ModF (-|–) (HEAT|I\+) " "$OUTFILE.csv"; } > "$OUTFILE.CHP.csv"
 echo "Filtered to only HEAT or I+ entries in $OUTFILE.CHP.csv"
 
 # Note that the output CSV uses Single Low-9 Quotation Mark inside the company name instead of comma
