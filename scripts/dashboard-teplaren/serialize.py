@@ -11,6 +11,26 @@ import numpy as np
 import pandas as pd
 import yaml
 
+
+def read_sfzp_csv(path: str) -> pd.DataFrame:
+    """Read a CSV produced by fetch_mf.sh, repairing known upstream glitches.
+
+    SFŽP open data sometimes contains an applicant name ending in a stray
+    comma (seen after their December 2026 outage, e.g. "JAROSLAV KOCUREK‚ ,"),
+    which shifts the row by one empty field. Drop that extra field instead of
+    failing; skip (and log) any other malformed row.
+    """
+    expected_fields = len(pd.read_csv(path, nrows=0).columns)
+
+    def fix_row(fields: list[str]) -> list[str] | None:
+        if len(fields) == expected_fields + 1 and fields[1] == "":
+            logging.warning(f"{path}: dropping stray empty field in row {fields}")
+            return [fields[0]] + fields[2:]
+        logging.warning(f"{path}: skipping malformed row {fields}")
+        return None
+
+    return pd.read_csv(path, engine="python", on_bad_lines=fix_row)
+
 CHP_STATUS_MAP: dict[str, str] = {
     "B: nepodpořeno": "rejected",
     "C: podpořeno": "accepted",
@@ -398,10 +418,10 @@ if __name__ == "__main__":
     chp_subsidies_total_accepted = df_chp[df_chp["Status"] == "C: podpořeno"]["Power"].sum()
 
     # Read all ModFond projects
-    mf_subsidies_df = pd.read_csv("sfzp_aktivni_IS.ModF.csv")
+    mf_subsidies_df = read_sfzp_csv("sfzp_aktivni_IS.ModF.csv")
     mf_subsidies_total = mf_subsidies_df["Podpora"].sum()
 
-    mf_chp_subsidies_df = pd.read_csv("sfzp_aktivni_IS.CHP.csv")
+    mf_chp_subsidies_df = read_sfzp_csv("sfzp_aktivni_IS.CHP.csv")
     mf_chp_subsidies_total = mf_chp_subsidies_df["Podpora"].sum()
 
     result = {
