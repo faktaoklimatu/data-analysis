@@ -12,28 +12,23 @@ RM vydáno, Program, Číslo RM, Žadatel, Název akce, Kraj, Dotace (Kč). The
 open data (sfzp_aktivni_IS.csv) lacks the project name and region, so
 sync_modfond.py takes them from here.
 
-Despite looking like scans, the PDFs (checked for 2026) have a real text
-layer: a header image plus text in embedded CID fonts with ToUnicode maps.
-This module parses that with the standard library only (zlib + regexes), no
-PDF package needed. It handles exactly what these files use (FlateDecode
-streams, Type0/Identity-H fonts, Tm/Tf/TJ/Tj operators); if SFŽP ever starts
-publishing real scans or changes the generator, `extract_rows` raises
-instead of returning garbage.
+Despite looking like scans, the PDFs have a real text layer and a ruled table
+on every page, which pdfplumber reads. Any other column set raises PdfFormatError rather than being guessed at.
 """
 import argparse
 import datetime as dt
+import io
 import re
 import sys
 import urllib.parse
-import zlib
+
+import pdfplumber
+import requests
 
 LIST_URL = "https://sfzp.gov.cz/dotace-a-pujcky/modernizacni-fond/schvalene-projekty/"
 HEADER = ["Číslo", "Výzva", "RM vydáno", "Program", "Číslo RM", "Žadatel", "Název akce", "Kraj", "Dotace (Kč)"]
-REGIONS = [
-    "Hlavní město Praha", "Středočeský kraj", "Jihočeský kraj", "Plzeňský kraj", "Karlovarský kraj",
-    "Ústecký kraj", "Liberecký kraj", "Královéhradecký kraj", "Pardubický kraj", "Kraj Vysočina",
-    "Jihomoravský kraj", "Olomoucký kraj", "Zlínský kraj", "Moravskoslezský kraj",
-]
+# Older PDFs (2025) label the application number column "Reg. číslo".
+ALIASES = {"Reg. číslo": "Číslo RM"}
 KEYS = ["number", "call", "decision_date", "program", "id", "applicant", "name", "region", "amount"]
 
 
@@ -41,214 +36,58 @@ class PdfFormatError(ValueError):
     pass
 
 
-# --- Minimal PDF reading -----------------------------------------------------
+def read_table(page, table) -> list[list]:
+    """Cell texts of a ruled table. A row cut off at the bottom of a page has no
+    bottom border, so pdfplumber finds only its first cell; the others are read
+    by cropping the header's column ranges."""
+    cells = table.extract()
+    columns = [(c[0], c[2]) for c in table.rows[0].cells if c]
+    for row, values in zip(table.rows, cells):
+        for j, cell in enumerate(row.cells):
+            if cell is None and j < len(columns):
+                values[j] = page.crop((columns[j][0], row.bbox[1], columns[j][1], row.bbox[3])).extract_text()
+    return cells
 
-class _Pdf:
-    def __init__(self, data: bytes):
-        self.objs = {int(n): body for n, body in re.findall(rb"(\d+) 0 obj(.*?)endobj", data, re.S)}
-        if not self.objs:
-            raise PdfFormatError("no PDF objects found")
-
-    def stream(self, n: int) -> bytes:
-        head, _, rest = self.objs[n].partition(b"stream")
-        rest = rest[2:] if rest[:2] == b"\r\n" else rest[1:]
-        rest = rest[: rest.rfind(b"endstream")].rstrip(b"\r\n")
-        if b"FlateDecode" in head:
-            return zlib.decompressobj().decompress(rest)
-        return rest
-
-    def ref(self, body: bytes, key: bytes) -> int | None:
-        m = re.search(rb"/" + key + rb"\s+(\d+) 0 R", body)
-        return int(m.group(1)) if m else None
-
-    def pages(self) -> list[int]:
-        """Page object numbers in document order."""
-        root = [b for b in self.objs.values() if re.search(rb"/Type\s*/Pages\b", b) and b"/Parent" not in b]
-        if len(root) != 1:
-            raise PdfFormatError("can't find the page tree root")
-
-        def walk(body: bytes) -> list[int]:
-            kids = re.search(rb"/Kids\s*\[(.*?)\]", body, re.S)
-            out = []
-            for k in re.findall(rb"(\d+) 0 R", kids.group(1)):
-                kb = self.objs[int(k)]
-                out += walk(kb) if re.search(rb"/Type\s*/Pages\b", kb) else [int(k)]
-            return out
-
-        return walk(root[0])
-
-
-class _Font:
-    def __init__(self, pdf: _Pdf, n: int):
-        body = pdf.objs[n]
-        if b"/Identity-H" not in body:
-            raise PdfFormatError(f"font {n}: only Identity-H fonts are supported")
-        tu = pdf.ref(body, b"ToUnicode")
-        if tu is None:
-            raise PdfFormatError(f"font {n} has no ToUnicode map (a scanned PDF?)")
-        self.uni = self._cmap(pdf.stream(tu).decode("latin1"))
-        self.widths = {}
-        w = re.search(rb"/W\s+(\d+) 0 R", body)
-        warr = pdf.objs[int(w.group(1))] if w else (re.search(rb"/W\s*(\[.*?\]\s*\])", body, re.S) or [b"", b""])[1]
-        self._parse_widths(warr.decode("latin1"))
-        dw = re.search(rb"/DW\s+(\d+)", body)
-        self.default_width = int(dw.group(1)) if dw else 1000
-
-    @staticmethod
-    def _cmap(text: str) -> dict[int, str]:
-        m = {}
-        for blk in re.findall(r"beginbfchar(.*?)endbfchar", text, re.S):
-            for a, b in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", blk):
-                m[int(a, 16)] = bytes.fromhex(b).decode("utf-16-be")
-        for blk in re.findall(r"beginbfrange(.*?)endbfrange", text, re.S):
-            for a, b, c in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", blk):
-                for i in range(int(a, 16), int(b, 16) + 1):
-                    m[i] = chr(int(c, 16) + i - int(a, 16))
-        return m
-
-    def _parse_widths(self, text: str) -> None:
-        tokens = re.findall(r"\[|\]|[\d.]+", text.strip()[1:-1] if text.strip().startswith("[") else text)
-        i = 0
-        while i < len(tokens):
-            first = int(float(tokens[i]))
-            if tokens[i + 1] == "[":
-                j = i + 2
-                cid = first
-                while tokens[j] != "]":
-                    self.widths[cid] = float(tokens[j])
-                    cid += 1
-                    j += 1
-                i = j + 1
-            else:
-                last, w = int(float(tokens[i + 1])), float(tokens[i + 2])
-                for cid in range(first, last + 1):
-                    self.widths[cid] = w
-                i += 3
-
-    def decode(self, hexstr: str) -> list[tuple[str, float]]:
-        """Hex string of 2-byte CIDs -> [(text, width in 1/1000 em)]."""
-        out = []
-        for i in range(0, len(hexstr) - 3, 4):
-            cid = int(hexstr[i : i + 4], 16)
-            out.append((self.uni.get(cid, "�"), self.widths.get(cid, self.default_width)))
-        return out
-
-
-def _text_items(pdf: _Pdf, page: int) -> list[tuple[float, float, float, str]]:
-    """Text runs on a page as (y, x_start, x_end, text), in text space units.
-    A TJ kerning gap wider than one em starts a new run (that's how the
-    generator moves between table cells within one TJ)."""
-    body = pdf.objs[page]
-    res = pdf.ref(body, b"Resources")
-    res_body = pdf.objs[res] if res is not None else body
-    fonts = {}
-    for name, n in re.findall(rb"/(\w+)\s+(\d+) 0 R", re.search(rb"/Font\s*<<(.*?)>>", res_body, re.S).group(1)):
-        fonts[name.decode()] = _Font(pdf, int(n))
-    contents = re.search(rb"/Contents\s*(\[.*?\]|\d+ 0 R)", body, re.S).group(1)
-    cs = b"".join(pdf.stream(int(n)) for n in re.findall(rb"(\d+) 0 R", contents)).decode("latin1")
-
-    items = []
-    font, size, x, y = None, 0.0, 0.0, 0.0
-    op = re.compile(r"/(\w+) ([-\d.]+) Tf|[-\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ ([-\d.]+) ([-\d.]+) Tm|\[([^\]]*)\]\s*TJ|<([0-9A-Fa-f]*)>\s*Tj")
-    for m in op.finditer(cs):
-        if m.group(1):
-            font, size = fonts[m.group(1)], float(m.group(2))
-        elif m.group(3):
-            x, y = float(m.group(3)), float(m.group(4))
-        else:
-            if font is None:
-                raise PdfFormatError("text shown before a font was set")
-            parts = m.group(5) if m.group(5) is not None else f"<{m.group(6)}>"
-            run, start, cur = "", x, x
-            for hexstr, kern in re.findall(r"<([0-9A-Fa-f]*)>|(-?[\d.]+)", parts):
-                if hexstr:
-                    for ch, w in font.decode(hexstr):
-                        run += ch
-                        cur += w / 1000 * size
-                elif kern:
-                    shift = -float(kern) / 1000 * size
-                    if shift > size and run.strip():
-                        items.append((y, start, cur, run.strip()))
-                        run, start = "", cur + shift
-                    elif not run:
-                        start = cur + shift
-                    cur += shift
-            if run.strip():
-                items.append((y, start, cur, run.strip()))
-            x = cur
-    return items
-
-
-# --- Table reconstruction ----------------------------------------------------
 
 def extract_rows(data: bytes) -> list[dict]:
     """All table rows of an SFŽP "Přehled schválených projektů" PDF."""
-    pdf = _Pdf(data)
     rows = []
-    for page_no, page in enumerate(pdf.pages(), start=1):
-        items = _text_items(pdf, page)
-        header = [it for it in items if it[3] in HEADER]
-        hy = {round(it[0]) for it in header}
-        if len(header) != len(HEADER) or len(hy) != 1:
-            if any(it[3] == "Číslo" for it in items):
-                raise PdfFormatError(f"page {page_no}: unexpected table header {[it[3] for it in header]}")
-            continue  # a page without the table (cover, notes)
-        header_y = header[0][0]
-        header.sort(key=lambda it: it[1])
-        if [it[3] for it in header] != HEADER:
-            raise PdfFormatError(f"page {page_no}: unexpected column order {[it[3] for it in header]}")
-        # Column boundaries: halfway between the header labels' centres.
-        centres = [(it[1] + it[2]) / 2 for it in header]
-        bounds = [(a + b) / 2 for a, b in zip(centres, centres[1:])]
-
-        def column(it) -> int:
-            c = (it[1] + it[2]) / 2
-            return sum(c > b for b in bounds)
-
-        body = [it for it in items if it[0] > header_y + 5]
-        # Each row starts with its running number in the first column.
-        anchors = sorted(it[0] for it in body if column(it) == 0 and re.fullmatch(r"\d+", it[3]))
-        if not anchors:
-            continue
-        pitch = min((b - a for a, b in zip(anchors, anchors[1:])), default=32.0)
-        for ay in anchors:
-            cells = [[] for _ in HEADER]
-            for it in body:
-                if abs(it[0] - ay) < pitch / 2:
-                    cells[column(it)].append(it)
-            values = [" ".join(t[3] for t in sorted(c, key=lambda t: (round(t[0]), t[1]))) for c in cells]
-            rec = dict(zip(KEYS, values))
-            if not rec["region"]:
-                # A long project name can run into the region column without a gap.
-                for region in REGIONS:
-                    if rec["name"].endswith(region):
-                        rec["name"], rec["region"] = rec["name"][: -len(region)].strip(), region
-            if not re.fullmatch(r"\d{10}", rec["id"]):
-                raise PdfFormatError(f"page {page_no}: can't read the application number in row {values}")
-            rec["number"] = int(rec["number"])
-            rec["amount"] = float(rec["amount"].replace(" ", "").replace("\xa0", "").replace(",", "."))
-            rec["decision_date"] = dt.datetime.strptime(rec["decision_date"], "%d.%m.%Y").date()
-            rec["page"] = page_no
-            rows.append(rec)
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        for page_no, page in enumerate(pdf.pages, start=1):
+            for found in page.find_tables():
+                table = read_table(page, found)
+                # Every page repeats the header; a page without the table (cover, notes) has none.
+                if not table or "Číslo" not in (table[0][0] or ""):
+                    continue
+                # (some PDFs have a stray empty column after the last one)
+                header = [ALIASES.get(c, c) for c in table[0]]
+                if header[: len(HEADER)] != HEADER or any(header[len(HEADER):]):
+                    raise PdfFormatError(f"page {page_no}: unexpected table header {table[0]}")
+                for cells in table[1:]:
+                    if not any(cells):  # blank filler row at the end of a page
+                        continue
+                    rec: dict = dict(zip(KEYS, (" ".join((c or "").split()) for c in cells[: len(HEADER)])))
+                    if not re.fullmatch(r"\d{10}", rec["id"]):
+                        raise PdfFormatError(f"page {page_no}: can't read the application number in row {cells}")
+                    rec["number"] = int(rec["number"])
+                    # Loan programmes list no subsidy amount: 0.
+                    rec["amount"] = float(rec["amount"].replace(" ", "").replace("\xa0", "").replace(",", ".") or 0)
+                    rec["decision_date"] = dt.datetime.strptime(rec["decision_date"], "%d.%m.%Y").date()
+                    rows.append(rec)
     if not rows:
         raise PdfFormatError("no table rows found (a scanned PDF, or the layout changed?)")
     return rows
 
 
-# --- Fetching ----------------------------------------------------------------
-
 def pdf_urls(html: str) -> dict[int, str]:
     """Year -> PDF URL, from the list page."""
     out = {}
-    for block in re.findall(r"za rok (\d{4}).*?href=\"([^\"]+\.pdf)\"", html, re.S | re.I):
-        year, href = int(block[0]), block[1]
-        out.setdefault(year, urllib.parse.urljoin(LIST_URL, urllib.parse.quote(href, safe="/:%?=&")))
+    for year, href in re.findall(r"za rok (\d{4}).*?href=\"([^\"]+\.pdf)\"", html, re.S | re.I):
+        out.setdefault(int(year), urllib.parse.urljoin(LIST_URL, urllib.parse.quote(href, safe="/:%?=&")))
     return out
 
 
 def fetch(url: str) -> bytes:
-    import requests
-
     r = requests.get(url, timeout=60, headers={"User-Agent": "faktaoklimatu-dashboard-teplaren"})
     r.raise_for_status()
     return r.content
