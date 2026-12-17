@@ -3,6 +3,7 @@
 - NumPy
 - openpyxl
 - pandas
+- pdfplumber (only needed for `sfzp_pdf.py` and `sync_modfond.py`)
 - PyYAML
 - gspread (only needed for `download_gsheet.py`, `update_gsheet.py` and `sync_modfond.py`)
 
