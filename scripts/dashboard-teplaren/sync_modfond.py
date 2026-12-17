@@ -14,7 +14,9 @@ update_gsheet.py):
    existing rows in place, matched by the application number, and appends a
    row (with the usual H/I formulas) for each new application. The decision
    date (G) is only filled in for new rows: for existing ones the sheet keeps
-   the date of the latest decision, the open data the original one.
+   the date of the latest decision, the open data the original one. Every
+   run that writes (i.e. without --dry-run) sets "datum poslední
+   aktualizace" (B3) to today, as the tab is then up to date as of today.
 2. "Vstup: ModFond projekty": appends a row for each application not listed
    yet, filling in what the open data has (call, decision date, programme,
    application number, applicant, original amount) plus the usual formulas.
@@ -51,8 +53,11 @@ from serialize import read_sfzp_csv
 
 SPREADSHEET_ID = "1l7xMSDAxTTECF9JDzXAMPVOGy7_vZao12-MpD7_ZBuQ"
 OPEN_DATA_SHEET = "Vstup: ModFond otevřená data"
+OPEN_DATA_TIMESTAMP_CELL = "B3"  # Next to "datum poslední aktualizace".
 PROJECTS_SHEET = "Vstup: ModFond projekty"
-DATA_START_ROW = 4  # Rows 1-3 hold the source note and headers in both tabs.
+DATA_START_ROW = 4  # "projekty": rows 1-3 hold the source note and headers.
+# "otevřená data": rows 1-4 hold the source note, the timestamp and headers.
+OPEN_DATA_START_ROW = 5
 CSV_FILE = "sfzp_aktivni_IS.CHP.csv"
 # Older calls are written with an en dash ("ModF – HEAT č. 2/2021").
 CALL_PATTERN = r"^ModF [-–] (?:HEAT|I\+) "
@@ -114,11 +119,11 @@ def append_rows(ws: gspread.Worksheet, first: int, rows: list[list]) -> None:
 
 
 def sync_open_data(ws: gspread.Worksheet, df: pd.DataFrame, dry_run: bool) -> list[str]:
-    rows = ws.get(f"A{DATA_START_ROW}:H", value_render_option="UNFORMATTED_VALUE")
+    rows = ws.get(f"A{OPEN_DATA_START_ROW}:H", value_render_option="UNFORMATTED_VALUE")
     labels = ["Žadatel", "IČO", "Obec", "Podpora", "Vyplaceno", "Účel", "Datum podpisu"]
     existing: dict[str, int] = {}
     updates = []
-    for i, row in enumerate(rows, start=DATA_START_ROW):
+    for i, row in enumerate(rows, start=OPEN_DATA_START_ROW):
         row = row + [""] * (8 - len(row))
         app_id = str(row[7]) or str(row[5])[-10:]
         if not app_id:
@@ -136,7 +141,7 @@ def sync_open_data(ws: gspread.Worksheet, df: pd.DataFrame, dry_run: bool) -> li
                 updates.append({"range": gspread.utils.rowcol_to_a1(i, col + 1), "values": [[new]]})
 
     new_ids = [app_id for app_id in df.index if app_id not in existing]
-    first = DATA_START_ROW + len(rows)
+    first = OPEN_DATA_START_ROW + len(rows)
     new_rows = []
     for n, app_id in enumerate(new_ids):
         r = first + n
@@ -152,7 +157,19 @@ def sync_open_data(ws: gspread.Worksheet, df: pd.DataFrame, dry_run: bool) -> li
         if new_rows:
             append_rows(ws, first, new_rows)
     print(f"[{OPEN_DATA_SHEET}] {len(updates)} cell(s) updated, {len(new_rows)} row(s) added")
+    stamp_open_data(ws, dry_run)
     return new_ids
+
+
+def stamp_open_data(ws: gspread.Worksheet, dry_run: bool) -> None:
+    """Set "datum poslední aktualizace" to today, formatted like the sheet's
+    other dates (yyyy-mm-dd)."""
+    today = dt.date.today()
+    print(f"[{OPEN_DATA_SHEET}] {OPEN_DATA_TIMESTAMP_CELL} (datum poslední aktualizace) -> {today.isoformat()}")
+    if dry_run:
+        return
+    ws.update(values=[[date_serial(today)]], range_name=OPEN_DATA_TIMESTAMP_CELL, value_input_option="RAW")
+    ws.format(OPEN_DATA_TIMESTAMP_CELL, {"numberFormat": {"type": "DATE", "pattern": "yyyy-mm-dd"}})
 
 
 def sync_projects(ws: gspread.Worksheet, df: pd.DataFrame, dry_run: bool) -> list[str]:
