@@ -24,7 +24,7 @@ Do not try to apply such edits by hand-editing the downloaded `Dashboard teplár
 
 `sync_modfond.py` brings the tabs "Vstup: ModFond otevřená data" and "Vstup: ModFond projekty" up to date with SFŽP open data (HEAT and I+ calls), using the same service account. Run it after `fetch_mf.sh` and before downloading the GSheet for `serialize.py`: `python sync_modfond.py --dry-run`, check the output, then `python sync_modfond.py`. Re-running it is a no-op.
 
-- "otevřená data": amounts, payouts, applicants etc. of existing rows are updated in place and new applications appended. Decision dates of existing rows are left alone.
+- "otevřená data": amounts, payouts, applicants etc. of existing rows are updated in place and new applications appended. Decision dates of existing rows are left alone. Every run without `--dry-run` sets "datum poslední aktualizace" (cell B3) to today.
 - "projekty": new applications are appended with call, decision date, programme, application number, applicant and original amount. Existing rows need no update, as their current amount and payout are formulas over the other tab.
 - "projekty", second pass: rows without "Název akce" get "Číslo", "Název akce", "Kraj" and "RM vydáno" from SFŽP's yearly PDFs of approved projects at <https://sfzp.gov.cz/dotace-a-pujcky/modernizacni-fond/schvalene-projekty/>, looked up by application number (`sfzp_pdf.py`, standard library only: the PDFs look like scans but have a text layer). If sfzp.gov.cz can't be reached, the sync still runs and says so; download the PDF by hand and pass it with `--pdf <file>`, or skip the step with `--no-pdf`. `python sfzp_pdf.py <application number>...` looks projects up on its own.
 
