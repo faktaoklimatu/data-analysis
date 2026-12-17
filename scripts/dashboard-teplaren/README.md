@@ -26,8 +26,9 @@ Do not try to apply such edits by hand-editing the downloaded `Dashboard teplár
 
 - "otevřená data": amounts, payouts, applicants etc. of existing rows are updated in place and new applications appended. Decision dates of existing rows are left alone.
 - "projekty": new applications are appended with call, decision date, programme, application number, applicant and original amount. Existing rows need no update, as their current amount and payout are formulas over the other tab.
+- "projekty", second pass: rows without "Název akce" get "Číslo", "Název akce", "Kraj" and "RM vydáno" from SFŽP's yearly PDFs of approved projects at <https://sfzp.gov.cz/dotace-a-pujcky/modernizacni-fond/schvalene-projekty/>, looked up by application number (`sfzp_pdf.py`, standard library only: the PDFs look like scans but have a text layer). If sfzp.gov.cz can't be reached, the sync still runs and says so; download the PDF by hand and pass it with `--pdf <file>`, or skip the step with `--no-pdf`. `python sfzp_pdf.py <application number>...` looks projects up on its own.
 
-The open data has no project names or regions (those come from the yearly scanned PDFs at <https://sfzp.gov.cz/dotace-a-pujcky/modernizacni-fond/schvalene-projekty/>), so in new "projekty" rows fill in "Číslo", "Název akce", "Název stručně", "Kraj", the ETS1/"Zahrnuto" flags, "Kategorie" and "Zdroj" by hand. Until then, `serialize.py` falls back to the call name for a project linked to a CHP system. Linking a project to a CHP system (`mf_application_ids` in the main tab) stays manual too.
+Still to fill in by hand in new "projekty" rows: "Název stručně", the ETS1/"Zahrnuto" flags, "Kategorie" and "Zdroj". Until "Název akce" is filled in, `serialize.py` falls back to the call name for a project linked to a CHP system. Linking a project to a CHP system (`mf_application_ids` in the main tab) stays manual too.
 
 ### Getting a service account JSON key (one-time setup)
 

@@ -21,13 +21,19 @@ update_gsheet.py):
    Existing rows are left alone: their current amount and paid-out sum are
    formulas over tab 1, so they stay up to date anyway.
 
-What the open data lacks has to be filled in by hand in the new "projekty"
-rows: "Číslo", "Název akce", "Název stručně", "Kraj" (from the yearly PDFs at
-https://sfzp.gov.cz/dotace-a-pujcky/modernizacni-fond/schvalene-projekty/,
-which are scans), the ETS1/"Zahrnuto" flags, "Kategorie" and "Zdroj". Linking
-a project to a CHP system (`mf_application_ids` in the main tab) stays manual
-too. Rows whose application is no longer in the open data are reported, never
-deleted.
+3. "Vstup: ModFond projekty" again: every row still missing "Název akce"
+   (the new ones, and any earlier ones nobody filled in) gets "Číslo",
+   "Název akce", "Kraj" and "RM vydáno" from SFŽP's yearly PDFs of approved
+   projects (see sfzp_pdf.py), looked up by the application number in the
+   PDF of the row's decision year. If a project is listed more than once
+   (a changed decision), the latest decision wins. Mismatches in applicant
+   or amount are only reported. If SFŽP can't be reached, use --pdf with
+   downloaded copies, or --no-pdf to skip this step.
+
+What is left to fill in by hand in new "projekty" rows: "Název stručně",
+the ETS1/"Zahrnuto" flags, "Kategorie" and "Zdroj". Linking a project to a
+CHP system (`mf_application_ids` in the main tab) stays manual too. Rows
+whose application is no longer in the open data are reported, never deleted.
 
 New rows are inserted right below the last row, inheriting its formatting.
 Formulas are written in the sheet's locale (Czech, `;` separators).
@@ -40,6 +46,7 @@ import sys
 import gspread
 import pandas as pd
 
+import sfzp_pdf
 from serialize import read_sfzp_csv
 
 SPREADSHEET_ID = "1l7xMSDAxTTECF9JDzXAMPVOGy7_vZao12-MpD7_ZBuQ"
@@ -53,9 +60,11 @@ CALL_PATTERN = r"^ModF [-–] (?:HEAT|I\+) "
 SHEETS_EPOCH = dt.date(1899, 12, 30)
 
 
-def date_serial(value: str) -> int:
-    """'14.10.2026' -> Sheets date serial number."""
-    return (dt.datetime.strptime(value.strip(), "%d.%m.%Y").date() - SHEETS_EPOCH).days
+def date_serial(value: str | dt.date) -> int:
+    """'14.10.2026' (or a date) -> Sheets date serial number."""
+    if isinstance(value, str):
+        value = dt.datetime.strptime(value.strip(), "%d.%m.%Y").date()
+    return (value - SHEETS_EPOCH).days
 
 
 def number(value: float) -> int | float:
@@ -183,15 +192,67 @@ def sync_projects(ws: gspread.Worksheet, df: pd.DataFrame, dry_run: bool) -> lis
         append_rows(ws, first, new_rows)
     print(f"[{PROJECTS_SHEET}] {len(new_rows)} row(s) added")
     if new_rows:
-        print(f"[{PROJECTS_SHEET}] fill in by hand for the new rows: Číslo, Název akce, Název stručně, Kraj, "
+        print(f"[{PROJECTS_SHEET}] fill in by hand for the new rows: Název stručně, "
               "ETS1 flags, Zahrnuto, Kategorie, Zdroj")
     return new_ids
+
+
+def fill_from_pdfs(ws: gspread.Worksheet, df: pd.DataFrame, new_ids: list[str], pdfs: list[str] | None,
+                   dry_run: bool) -> None:
+    """Fill Číslo (A), RM vydáno (C), Název akce (K) and Kraj (M) of rows
+    without a project name from SFŽP's yearly PDFs."""
+    rows = ws.get(f"A{DATA_START_ROW}:N", value_render_option="UNFORMATTED_VALUE")
+    pending = {}  # app_id -> (row number, decision date serial, applicant, original amount)
+    for i, row in enumerate(rows, start=DATA_START_ROW):
+        row = row + [""] * (14 - len(row))
+        if row[4] and not str(row[10]).strip():
+            pending[str(row[4])] = (i, row[2], row[6], row[13])
+    # In a dry run the new rows haven't been written yet.
+    for n, app_id in enumerate(i for i in new_ids if i not in pending):
+        rec = df.loc[app_id]
+        pending[app_id] = (DATA_START_ROW + len(rows) + n, date_serial(rec["date"]), rec["applicant"], rec["amount"])
+    if not pending:
+        return
+    years = sorted({(SHEETS_EPOCH + dt.timedelta(days=int(d))).year for _, d, _, _ in pending.values() if d != ""})
+    try:
+        found, sources = sfzp_pdf.lookup(list(pending), years=years, pdfs=pdfs)
+    except Exception as e:  # network or format problems must not break the sync itself
+        print(f"[{PROJECTS_SHEET}] WARNING: could not read the SFŽP PDFs ({e!r}); fill in Číslo, Název akce "
+              f"and Kraj of {len(pending)} row(s) by hand or re-run with --pdf")
+        return
+    print(f"[{PROJECTS_SHEET}] read {', '.join(sources)}")
+    updates = []
+    for app_id, (r, date, applicant, amount) in sorted(pending.items(), key=lambda kv: kv[1][0]):
+        recs = sorted(found.get(app_id, []), key=lambda rec: (rec["decision_date"], rec["number"]))
+        if not recs:
+            print(f"[{PROJECTS_SHEET}] row {r} ({app_id}): not in the PDF(s), fill in by hand")
+            continue
+        rec = recs[-1]
+        if len(recs) > 1:
+            print(f"[{PROJECTS_SHEET}] row {r} ({app_id}): listed {len(recs)}x, using the latest decision "
+                  f"(Číslo {rec['number']}, {rec['decision_date']:%d.%m.%Y})")
+        if str(applicant).replace("‚", ",").strip() != rec["applicant"].strip():
+            print(f"[{PROJECTS_SHEET}] row {r} ({app_id}): NOTE applicant {applicant!r} in the sheet, "
+                  f"{rec['applicant']!r} in the PDF")
+        if amount != "" and abs(float(amount) - rec["amount"]) >= 0.5:
+            print(f"[{PROJECTS_SHEET}] row {r} ({app_id}): NOTE amount {amount} in the sheet, {rec['amount']} in the PDF")
+        values = {"A": rec["number"], "K": rec["name"], "M": rec["region"]}
+        if date != date_serial(rec["decision_date"]):
+            values["C"] = date_serial(rec["decision_date"])
+        print(f"[{PROJECTS_SHEET}] row {r} ({app_id}): Číslo {rec['number']}, Název akce {rec['name']!r}, "
+              f"Kraj {rec['region']!r}" + (f", RM vydáno -> {rec['decision_date']:%d.%m.%Y}" if "C" in values else ""))
+        updates += [{"range": f"{col}{r}", "values": [[v]]} for col, v in values.items()]
+    if updates and not dry_run:
+        ws.batch_update(updates, value_input_option="RAW")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--csv", default=CSV_FILE, help=f"SFŽP open data CSV from fetch_mf.sh (default: {CSV_FILE})")
     parser.add_argument("--dry-run", action="store_true", help="Print what would change without writing anything")
+    parser.add_argument("--pdf", action="append",
+                        help="Local copy of an SFŽP yearly PDF of approved projects to use instead of downloading (repeatable)")
+    parser.add_argument("--no-pdf", action="store_true", help="Don't fill in project names etc. from the SFŽP PDFs")
     parser.add_argument(
         "--credentials",
         default=os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "service_account.json"),
@@ -202,7 +263,10 @@ def main() -> int:
     df = load_open_data(args.csv)
     sh = gspread.service_account(filename=args.credentials).open_by_key(SPREADSHEET_ID)
     sync_open_data(sh.worksheet(OPEN_DATA_SHEET), df, args.dry_run)
-    sync_projects(sh.worksheet(PROJECTS_SHEET), df, args.dry_run)
+    projects = sh.worksheet(PROJECTS_SHEET)
+    new_ids = sync_projects(projects, df, args.dry_run)
+    if not args.no_pdf:
+        fill_from_pdfs(projects, df, new_ids, args.pdf, args.dry_run)
 
     if args.dry_run:
         print("\nDry run only, nothing was written. Re-run without --dry-run to apply.")
