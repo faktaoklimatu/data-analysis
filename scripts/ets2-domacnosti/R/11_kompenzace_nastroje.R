@@ -515,7 +515,7 @@ castky_duch <- bind_rows(lapply(names(PRUBEH_P), function(r) {
     group_by(skupina) |>
     summarise(rok = as.integer(r), kc_mesic = zaokr10(sum(pl * w) / sum(w) / 12),
               nula_pct = round(100 * sum(w[pl < 1]) / sum(w), 1), val_kc_mesic = zaokr10(sum(v * w) / sum(w) / 12),
-              n_vazene_tis = round(sum(w) / 1000, 1), .groups = "drop")
+              domacnosti_tis = round(sum(w) / 1000, 1), n = n(), .groups = "drop")   # n = ve vzorku (malé buňky v x2)
 }))
 print(castky_duch); write_csv(castky_duch, file.path(OUT_DIR, "11_castky_podle_roku_duchodci.csv"))
 # částka pro pásma tepla (u biomasy jen orientačně – mimo nárok)

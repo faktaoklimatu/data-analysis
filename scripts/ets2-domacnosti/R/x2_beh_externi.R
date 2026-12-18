@@ -31,7 +31,7 @@ EXPORT_SOUBORY <- c(
   "11_kompenzace_nastroje.csv", "11_kompenzace_parametry.csv", "11_castky_podle_roku.csv", "11_prubeh_platby.csv",
   "11_prubeh_platby_teplo_vse.csv", "11_prubeh_paq.csv", "11_rezerva_dom_ea.csv", "11_rd_uhli_plna.csv",
   "11_prijemci_starobni.csv", "11_superdavka_narok.csv", "11_superdavka_narok_duchodce.csv",
-  "11_rd_zdroj_prijem.csv", "11_cerpani.csv",
+  "11_rd_zdroj_prijem.csv", "11_cerpani.csv", "11_castky_podle_roku_duchodci.csv",
   # 16 – zakázané kotle
   "16_citlivost_zakazane_kotle.csv",
   # 17 – drobné ukazatele do textů
@@ -58,7 +58,7 @@ source("08_ceny_csu.R", echo = FALSE)                  # aktuální ceny PHM (č
 source("09_silc_archetypy.R", echo = FALSE)            # domácnosti, náklad ETS2, zranitelné domácnosti
 source("11_kompenzace_nastroje.R", echo = FALSE)       # pravidla platby, náklady, srovnání s jinými návrhy
 source("17_doplnky_texty.R", echo = FALSE)            # drobné ukazatele citované v textech
-source("16_citlivost_zakazane_kotle.R", echo = FALSE)  # rozpětí pro 100–150 tis. zakázaných kotlů
+source("16_citlivost_zakazane_kotle.R", echo = FALSE)  # rozpětí pro 60–200 tis. zakázaných kotlů
 cat("\nVýpočet trval", round(difftime(Sys.time(), t0, units = "mins"), 1), "min\n")
 
 # ==== 3. Kontrola souhrnných tabulek ====
