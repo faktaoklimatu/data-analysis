@@ -318,6 +318,22 @@ cena_tepla <- tidyr::expand_grid(zdroj = names(ZDROJE), dum = names(DUM_RD_MWH))
   ungroup() |> select(zdroj, dum, mwh, dnes_od:ets2_do) |>
   mutate(across(dnes_od:ets2_do, ~ round(.x / 100) * 100))   # Kč/rok, zaokrouhleno na stovky
 print(cena_tepla); write_csv(cena_tepla, file.path(web, "cena_tepla_rd.csv"))
+
+# Měsíční částky platby podle roku (tabulka ve shrnutí a v dílu II): bez důchodce = plná částka × průběh (11_castky_podle_roku),
+# s důchodcem = průměrná platba po odečtu valorizace + průměrná valorizace, od roku 2029 (11_castky_podle_roku_duchodci,
+# domácnosti s plnou částkou). Valorizace jim zůstává i po skončení platby.
+NAZVY_SK <- c("RD tuhá paliva" = "Rodinný dům s kotlem na tuhá paliva", "RD plyn" = "Rodinný dům na plyn",
+              "byt plyn" = "Byt s plynovým kotlem", "teplo plyn" = "Byt na teple z menší výtopny",
+              "teplo uhlí" = "Byt na teple z menší uhelné výtopny")
+bez_d <- read_csv(file.path(OUT_DIR, "11_castky_podle_roku.csv"), show_col_types = FALSE) |>
+  tidyr::pivot_longer(-skupina, names_to = "rok", values_to = "bez_duchodce") |> mutate(rok = as.integer(rok))
+s_d <- read_csv(file.path(OUT_DIR, "11_castky_podle_roku_duchodci.csv"), show_col_types = FALSE) |>
+  transmute(skupina, rok, platba_duchodce = kc_mesic, valorizace = ifelse(rok >= 2029, val_kc_mesic, 0),
+            s_duchodcem = platba_duchodce + valorizace)
+castky_roky <- bez_d |> left_join(s_d, by = c("skupina", "rok")) |>
+  mutate(poradi = match(skupina, names(NAZVY_SK)), nazev = NAZVY_SK[skupina]) |> arrange(poradi, rok) |> select(-poradi)
+stopifnot(!anyNA(castky_roky))
+print(as.data.frame(castky_roky)); write_csv(castky_roky, file.path(web, "castky_roky.csv"))
 # ---------------------------------------------------------------------------------------------
 # 7. Primární, konečná a užitečná energie domácností podle zdroje, PJ (prototyp)
 #    Konečná = sekce 1. Primární: elektřina a teplo ze sítě × kolik primární energie stojí 1 PJ dodaný
