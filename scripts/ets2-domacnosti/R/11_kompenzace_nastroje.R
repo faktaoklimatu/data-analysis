@@ -97,9 +97,9 @@ cat("RD na dřevo a biomasu s nárokem:", round(sum(pop$w_pop[pop$drevo_narok]) 
 # Dům s takovým kotlem platbu nedostane (neprojde kontrolou kotle); stát u něj má přednostně zajistit výměnu zdroje.
 # Odhad podílu: v roce 2022 316 tis. kotlů tř. 1–2 (prohořívací 196, odhořívací 120 tis.; Lyčka, TZB-info 2023),
 # k zákazu asi 150 tis. (MŽP, 20. 5. 2024) -> ubylo stejně u obou typů (150/316). Rozdělení na uhlí a biomasu podle
-# podílu paliva u daného typu kotle. Zakázané kotle mají chudší domácnosti zhruba stejně často jako ostatní
-# (52 vs. 48 % v horním odhadu), proto stejný podíl pro všechny. Veřejné odhady 2026: 100–150 tis.
-# Počet zakázaných kotlů k zákazu (tis.): hlavní výpočet 150 (MŽP), citlivost 100 (dolní veřejný odhad 2026),
+# podílu paliva u daného typu kotle. Předpoklad: zakázané kotle mají chudší domácnosti stejně často jako ostatní
+# (stejný podíl pro všechny; při vyšším podílu u chudších by zranitelných bylo víc). Odhad pro rok 2028: 60–200 tis.
+# Počet zakázaných kotlů (tis.): hlavní výpočet 150 (MŽP), citlivost 60, 100, 150 a 200,
 # spouští R/16_citlivost_zakazane_kotle.R nastavením ZAK_KOTLE_TIS před source().
 if (!exists("ZAK_KOTLE_TIS")) ZAK_KOTLE_TIS <- 150
 ZK <- ZAK_KOTLE_TIS / 316
