@@ -703,7 +703,8 @@ s_dec  <- souhrn(s, decil)
 dz <- s %>% filter(zranitelne)
 s_dz_dec  <- dz %>% group_by(decil) %>% summarise(podil_zranitelnych_pct = round(100 * sum(w_ets2) / sum(dz$w_ets2), 1))
 s_dz_arch <- bind_rows(dz %>% group_by(archetyp), dz %>% mutate(archetyp = "celkem") %>% group_by(archetyp)) %>%
-  summarise(n_vzorek = n(), zranitelne_tis = sum(w_ets2) / 1000, podil_zranitelnych_pct = 100 * sum(w_ets2) / sum(dz$w_ets2),
+  summarise(n_vzorek = n(), zranitelne_tis = sum(w_ets2) / 1000, zranitelne_osoby_tis = sum(w_ets2 * osoby) / 1000,
+            podil_zranitelnych_pct = 100 * sum(w_ets2) / sum(dz$w_ets2),
             prijem_kc_mesic = wmean(prijem_rok, w_ets2) / 12,
             A_ets2_kc_mesic = wmean(A_celkem, w_ets2) / 12, B_ets2_kc_mesic = wmean(B_celkem, w_ets2) / 12,
             A_ets2_pct_prijmu = 100 * sum(A_celkem * w_ets2) / sum(prijem_rok * w_ets2),
