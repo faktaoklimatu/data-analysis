@@ -73,8 +73,23 @@ p$TOPNY_OLEJ_KG_L <- 0.84                                    # hustota lehkého 
 p$DT_EFF_ZDROJ <- 0.90
 p$DT_EFF_UHLI  <- 0.75
 p$DT_ZTRATY    <- 0.15
+# Teplo lokality ERÚ bez dvojího započtení (21. 12. 2026): výkaz uvádí totéž teplo na více úrovních dodávky
+# (výroba -> primární rozvod -> sekundární rozvod ...). Bereme jen nejbližší úroveň ke konečné spotřebě:
+# domovní kotelna, domovní předávací stanice, sekundární rozvody, bloková kotelna; když chybí, primární rozvod,
+# CVS a TUV; když chybí i ty, výroba. Stejné priority jako mikroregionální ceny tepla MF (Tematický report,
+# Příloha II, tab. A2.5). Dříve se sčítaly všechny úrovně (teplo celkem 110 PJ místo 53 PJ, ERÚ 2024).
+gj_konecna <- function(e0) {
+  g <- function(u) rowSums(as.data.frame(e0)[intersect(paste0(u, "_mnozstvi_gj"), names(e0))], na.rm = TRUE)
+  vys <- g(c("domovni_kotelna", "domovni_predavaci_stanice", "sekundarni_rozvody", "blokova_kotelna"))
+  str <- g(c("primarni_rozvod", "cvs", "tuv_na_cvs", "tuv_na_zdroji"))
+  niz <- g(c("vyroba_nad_10MW", "vyroba_do_10MW"))
+  ifelse(vys > 0, vys, ifelse(str > 0, str, niz))
+}
 # Lokalita ERÚ je „zdroj v ETS2“: výkon do 20 MWt, uhlí + plyn aspoň 50 % paliva a dodané teplo nejvýš
-# výkon × 3 000 h (větší dodávka = nákup tepla z velkého zdroje, který je v ETS1). Stejný výběr v 09 i 11.
+# výkon × 3 000 h (větší dodávka = nákup tepla z velkého zdroje, který je v ETS1). Stejný výběr v 09, 10 i 11.
+# Kontrola 3 000 h záměrně sčítá všechny úrovně dodávky (přísnější): lokalita, která vede teplo z velkého zdroje
+# (např. Žďár nad Sázavou – horkovod Libušín ze ŽĎAS), má velký rozvod i předávací stanice; jen konečná
+# spotřeba by ji pustila do ETS2. Objem tepla (podíly, váhy, emisní faktor) se ale bere bez dvojího započtení.
 je_ets2 <- function(e0) {
   gj <- rowSums(e0[grep("_mnozstvi_gj$", names(e0))], na.rm = TRUE)
   uhli <- ifelse(is.na(e0$uhli_pct), 0, e0$uhli_pct); plyn <- ifelse(is.na(e0$plyn_pct), 0, e0$plyn_pct)
@@ -84,7 +99,7 @@ je_ets2 <- function(e0) {
 ef_teplo_ets2 <- function(rok) {
   e0 <- utils::read.csv(file.path("..", "data", "eru", paste0("eru_teplo_", rok, ".csv")))
   e0 <- e0[je_ets2(e0), ]
-  gj <- rowSums(e0[grep("_mnozstvi_gj$", names(e0))], na.rm = TRUE)
+  gj <- gj_konecna(e0)
   uhli <- ifelse(is.na(e0$uhli_pct), 0, e0$uhli_pct); plyn <- ifelse(is.na(e0$plyn_pct), 0, e0$plyn_pct)
   ef <- (plyn / 100 * p$EF[["plyn"]] / p$DT_EFF_ZDROJ + uhli / 100 * p$EF[["hnede"]] / p$DT_EFF_UHLI) / (1 - p$DT_ZTRATY)
   sum(ef * gj) / sum(gj)

@@ -532,7 +532,7 @@ KRAJ_SILC_ERU <- c(`11` = "A", `21` = "S", `31` = "C", `32` = "P", `41` = "K", `
 # Lokalita, která dodá víc tepla, než její zdroje zvládnou (výkon x 3 000 h x 3,6 GJ/MWh), teplo nakupuje
 # z velkého zdroje (typicky ETS1, např. Havířov z Dětmarovic) a za zdroj v ETS2 se nepočítá.
 eru_kraj <- read_csv(file.path(ERU_DIR, paste0("eru_teplo_", ERU_ROK_TEPLO, ".csv")), show_col_types = FALSE) %>%
-  mutate(gj = rowSums(across(ends_with("_mnozstvi_gj")), na.rm = TRUE),
+  mutate(gj = gj_konecna(pick(everything())),
          ets2 = je_ets2(pick(everything()))) %>%
   filter(kraj %in% KRAJ_SILC_ERU) %>%   # pár řádků PDF převodu nemá platný kód kraje
   group_by(kraj) %>% summarise(podil_ets2 = sum(gj[ets2]) / sum(gj), gj_tis = sum(gj) / 1000, .groups = "drop")

@@ -124,7 +124,7 @@ cat("Zakázané kotle (bez platby):", round(sum(pop$w_pop[pop$zakazany]) / 1000)
 # < 50 %) zůstávají mimo: ETS2 by jejich teplo zdražilo asi o 20 Kč měsíčně (11_teplo_pasma.csv).
 zaokr10 <- function(x) floor(x / 10 + 0.5) * 10
 e_t <- read_csv(file.path(ERU_DIR, paste0("eru_teplo_", ERU_ROK_TEPLO, ".csv")), show_col_types = FALSE)   # rok jako v 09
-gj_t <- rowSums(e_t[grep("_mnozstvi_gj$", names(e_t))], na.rm = TRUE)
+gj_t <- gj_konecna(e_t)   # bez dvojího započtení (02_parametry.R)
 u_t <- coalesce(e_t$uhli_pct, 0); pl_t <- coalesce(e_t$plyn_pct, 0)
 maly <- !is.na(e_t$vykon_mwt) & e_t$vykon_mwt <= 20 & gj_t <= e_t$vykon_mwt * 3.6 * 3000
 ef_t <- (pl_t / 100 * p$EF[["plyn"]] / p$DT_EFF_ZDROJ + u_t / 100 * p$EF[["hnede"]] / p$DT_EFF_UHLI) / (1 - p$DT_ZTRATY)

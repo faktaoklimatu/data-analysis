@@ -12,6 +12,7 @@
 #          Mapa proto barví kategorie podle kvartilů (pořadí) jako report MF. Ověřit s MF.
 
 if (!exists("WEB_DIR")) source("00_setup.R")
+if (!exists("je_ets2")) source("02_parametry.R")   # gj_konecna(), je_ets2()
 for (b in c("RCzechia", "sf", "dplyr", "readr", "readxl")) if (!requireNamespace(b, quietly = TRUE)) install.packages(b)
 library(sf); library(dplyr); library(readr); library(readxl)
 
@@ -68,9 +69,8 @@ ERU_KRAJ_NUTS <- c(A = "CZ010", S = "CZ020", C = "CZ031", P = "CZ032", K = "CZ04
 # z velkého zdroje (typicky ETS1, např. Havířov z Dětmarovic) a za zdroj v ETS2 se nepočítá.
 eru <- read_csv("../data/eru/eru_teplo_2024.csv", show_col_types = FALSE) |>
   filter(kraj %in% names(ERU_KRAJ_NUTS)) |>
-  mutate(gj = rowSums(across(ends_with("_mnozstvi_gj")), na.rm = TRUE),
-         ets2 = !is.na(vykon_mwt) & vykon_mwt <= 20 & coalesce(uhli_pct, 0) + coalesce(plyn_pct, 0) >= 50 &
-                gj <= vykon_mwt * 3.6 * 3000,
+  mutate(gj = gj_konecna(pick(everything())),   # bez dvojího započtení úrovní dodávky (02_parametry.R)
+         ets2 = je_ets2(pick(everything())),
          nuts = ERU_KRAJ_NUTS[kraj],
          # B5 (25. 11. 2026): spojovník bez mezer patří k názvu obce (Frýdek-Místek, Brandýs nad Labem-Stará Boleslav);
          # oddělovač části lokality je pomlčka/spojovník s mezerami, závorka nebo čárka
