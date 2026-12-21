@@ -278,6 +278,14 @@ param <- bind_rows(
                      100 * sum(wz[zr & pop$davka_bydleni & pop$archetyp == "RD uhlí"]) / sum(wz[zr & pop$archetyp == "RD uhlí"]),
                      100 * sum(wz[zr & pop$typ == "RD" & pop$n_duch > 0]) / sum(wz[zr & pop$typ == "RD"]),
                      100 * sum(wz[zr & pop$n_duch > 0]) / sum(wz[zr]))),
+  # osoby ve zranitelných domácnostech: celkem, důchodci (příjemci důchodu, PRDUCH + NPDUCH),
+  # domácnosti s důchodcem a lidé v rodinných domech na uhlí nebo plyn (text shrnutí)
+  tibble(ukazatel = c("zranitelne_osoby_tis", "zranitelne_duchodci_osoby_tis", "zranitelne_s_duchodcem_tis",
+                      "zranitelne_RD_uhli_plyn_osoby_tis", "zranitelne_RD_uhli_plyn_duchodci_osoby_tis"),
+         hodnota = {
+           rdup <- zr & pop$archetyp %in% c("RD uhlí", "RD plyn")
+           c(sum((wz * pop$osoby)[zr]), sum((wz * pop$n_duch)[zr]), sum(wz[zr & pop$n_duch > 0]),
+             sum((wz * pop$osoby)[rdup]), sum((wz * pop$n_duch)[rdup])) / 1000 }),
   # valorizace důchodů: o kolik ETS2 zvedne ceny (náklad ETS2 domácností / jejich výdaje, proxy z SILC:
   # podíl na čistém příjmu) a kolik zdražení vytápění by zranitelným s důchodcem vrátila valorizace o tuto inflaci
   tibble(ukazatel = c("ets2_naklad_pct_prijmu_vsech", "zranitelne_s_duchodcem_ets2_vytapeni_pct_prijmu",
