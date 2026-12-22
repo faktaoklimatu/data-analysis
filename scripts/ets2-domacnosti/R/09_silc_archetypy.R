@@ -117,10 +117,16 @@ ERU_DIR  <- file.path("..", "data", "eru")      # CSV z PDF ERÚ (eru_teplo_<rok
 # rok ERÚ pro rozložení tepla ze zdrojů v ETS2 po krajích: rok SILC, jinak předchozí (strukturu zdrojů, ne ceny)
 ERU_ROK_TEPLO <- if (file.exists(file.path(ERU_DIR, paste0("eru_teplo_", SILC_ROK, ".csv")))) SILC_ROK else SILC_ROK - 1
 B_BOOT   <- 500
-# Byty na dálkovém teple ze zdroje v ETS2: počet domácností na malých teplárnách a kotelnách mimo ETS1
-# (Fakta o klimatu, Dashboard tepláren / studie Odchod tepláren od uhlí, verze 2026-08-29:
-#  https://faktaoklimatu.cz/studie/2026-odchod-teplaren-od-uhli). Bez domovních plynových kotelen -> spíš dolní odhad.
-N_TEPLO_ETS2_TIS <- as.numeric(Sys.getenv("ETS2_N_TEPLO_TIS", "380"))   # citlivost C3: 300 nebo 450
+# Byty na dálkovém teple ze zdroje v ETS2 (22. 12. 2026): odhad z ERÚ × SLDB, ne z dashboardu tepláren.
+# 10_mapa_orp.R: byty na dálkovém teple v SO ORP (SLDB 2021) × podíl tepla z lokalit ERÚ v ETS2 v SO ORP
+# (stejný výběr lokalit je_ets2() jako zde); součet ukládá do ../data/eru/eru_teplo_byty_ets2.csv (jedno číslo, agregát).
+# Dříve 380 tis. z dashboardu tepláren FoK (zbytek po ručně zmapovaných 54 největších soustavách; zahrnoval i zdroje
+# jen na biomase a vynechával zdroje v ETS2 uvnitř velkých soustav). Citlivost C3: ETS2_N_TEPLO_TIS=380.
+N_TEPLO_ETS2_TIS <- local({
+  f <- file.path(ERU_DIR, "eru_teplo_byty_ets2.csv")
+  if (!file.exists(f)) stop("Chybí ", f, " – spusť 10_mapa_orp.R (odhad bytů na teple ze zdroje v ETS2).")
+  as.numeric(Sys.getenv("ETS2_N_TEPLO_TIS", utils::read.csv(f)$byty_teplo_ets2_tis[1]))
+})
 TEPLO <- "byt teplo (zdroj v ETS2)"
 TEPLO_ETS1 <- "byt teplo (zdroj v ETS1)"   # od B3: ETS2 jim teplo nezdraží, ale platí ETS2 za plyn (vaření, ohřev vody)
 
@@ -564,7 +570,7 @@ print(eru_kraj %>% mutate(podil_ets2 = round(100 * podil_ets2, 1)) %>% arrange(d
 # a palivo u ní SILC nezjišťuje. UT = „ústřední vytápění a teplá voda“ ze zdroje mimo byt; tyto domácnosti platí
 # i plnou zálohu na plyn (medián 24 tis. Kč/rok vs. 30 tis. bez UT), takže UT je spíš teplá voda / společný zdroj
 # neznámého paliva. Proto i u nich krajská pravděpodobnost p_ut_ets2, ne 1. Citlivost „vždy ETS2“: ~+10 tis. zranitelných.
-# Otevřené: k_teplo se kalibruje jen na archetyp TEPLO (380 tis.), ale p_ut_ets2 dostávají všechny domácnosti
+# Otevřené: k_teplo se kalibruje jen na archetyp TEPLO (N_TEPLO_ETS2_TIS), ale p_ut_ets2 dostávají všechny domácnosti
 # s ÚT → na zdroji v ETS2 je celkem ~419 tis. domácností (viz výpis B3 níže). Ponecháno (K2, 25. 11.): 380 tis. je
 # jen z licencovaných zdrojů, nelicencované domovní kotelny na plyn chybí. Kalibrace na všechny s ÚT: 185 místo 187 tis.
 # Byty v archetypu TEPLO bez výdaje za ÚT (placeno v nájmu) se rozdělí také: k_teplo je kalibrované i na ně.

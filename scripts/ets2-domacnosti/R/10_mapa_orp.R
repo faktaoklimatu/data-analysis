@@ -102,7 +102,10 @@ m <- m |> left_join(eru_orp, by = "KOD_ORP") |>
          teplo_ets2_byty = round(byty_teplo_ets2, -1),
          podil_tepla_ets2 = round(100 * podil_tepla_ets2, 1))
 cat("Odhad bytů na teple ze zdroje v ETS2 (SLDB x ERÚ):", round(sum(m$byty_teplo_ets2) / 1000), "tis.",
-    "(kontrola: dashboard tepláren FoK 380 tis.)\n")
+    "(dashboard tepláren FoK: 380 tis.)\n")
+# Vstup pro 09 (N_TEPLO_ETS2_TIS): jen celostátní součet (agregát, ne mikrodata); jde i do balíčku pro externí běh (x0)
+write.csv(data.frame(byty_teplo_ets2_tis = round(sum(m$byty_teplo_ets2) / 1000, 1), eru_rok = 2024, sldb_rok = 2021),
+          file.path("..", "data", "eru", "eru_teplo_byty_ets2.csv"), row.names = FALSE)
 
 m <- m |>
   transmute(orp    = so_orp,
