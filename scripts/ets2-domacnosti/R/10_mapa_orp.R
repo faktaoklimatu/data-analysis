@@ -67,7 +67,11 @@ ERU_KRAJ_NUTS <- c(A = "CZ010", S = "CZ020", C = "CZ031", P = "CZ032", K = "CZ04
 # Pozor: vykon_mwt v ERÚ je výkon vlastních zdrojů držitele licence v lokalitě, ne zdroje, odkud teplo je.
 # Lokalita, která dodá víc tepla, než její zdroje zvládnou (výkon x 3 000 h x 3,6 GJ/MWh), teplo nakupuje
 # z velkého zdroje (typicky ETS1, např. Havířov z Dětmarovic) a za zdroj v ETS2 se nepočítá.
-eru <- read_csv("../data/eru/eru_teplo_2024.csv", show_col_types = FALSE) |>
+# Rok ERÚ stejně jako v 09: rok SILC (ETS2_SILC_ROK), když pro něj ERÚ data jsou, jinak rok předtím
+SILC_ROK_10 <- as.integer(Sys.getenv("ETS2_SILC_ROK", "2024"))
+ERU_ROK_10 <- if (file.exists(file.path("..", "data", "eru", paste0("eru_teplo_", SILC_ROK_10, ".csv")))) SILC_ROK_10 else SILC_ROK_10 - 1
+cat("ERÚ rok pro teplo v ETS2:", ERU_ROK_10, "(SILC", SILC_ROK_10, ")\n")
+eru <- read_csv(file.path("..", "data", "eru", paste0("eru_teplo_", ERU_ROK_10, ".csv")), show_col_types = FALSE) |>
   filter(kraj %in% names(ERU_KRAJ_NUTS)) |>
   mutate(gj = gj_konecna(pick(everything())),   # bez dvojího započtení úrovní dodávky (02_parametry.R)
          ets2 = je_ets2(pick(everything())),
@@ -104,7 +108,7 @@ m <- m |> left_join(eru_orp, by = "KOD_ORP") |>
 cat("Odhad bytů na teple ze zdroje v ETS2 (SLDB x ERÚ):", round(sum(m$byty_teplo_ets2) / 1000), "tis.",
     "(dashboard tepláren FoK: 380 tis.)\n")
 # Vstup pro 09 (N_TEPLO_ETS2_TIS): jen celostátní součet (agregát, ne mikrodata); jde i do balíčku pro externí běh (x0)
-write.csv(data.frame(byty_teplo_ets2_tis = round(sum(m$byty_teplo_ets2) / 1000, 1), eru_rok = 2024, sldb_rok = 2021),
+write.csv(data.frame(byty_teplo_ets2_tis = round(sum(m$byty_teplo_ets2) / 1000, 1), eru_rok = ERU_ROK_10, sldb_rok = 2021),
           file.path("..", "data", "eru", "eru_teplo_byty_ets2.csv"), row.names = FALSE)
 
 m <- m |>

@@ -125,7 +125,10 @@ B_BOOT   <- 500
 N_TEPLO_ETS2_TIS <- local({
   f <- file.path(ERU_DIR, "eru_teplo_byty_ets2.csv")
   if (!file.exists(f)) stop("Chybí ", f, " – spusť 10_mapa_orp.R (odhad bytů na teple ze zdroje v ETS2).")
-  as.numeric(Sys.getenv("ETS2_N_TEPLO_TIS", utils::read.csv(f)$byty_teplo_ets2_tis[1]))
+  b <- utils::read.csv(f)
+  if (Sys.getenv("ETS2_N_TEPLO_TIS") == "" && b$eru_rok[1] != ERU_ROK_TEPLO)
+    stop(f, " je z ERÚ ", b$eru_rok[1], ", model bere ERÚ ", ERU_ROK_TEPLO, " – spusť 10_mapa_orp.R se stejným ETS2_SILC_ROK.")
+  as.numeric(Sys.getenv("ETS2_N_TEPLO_TIS", b$byty_teplo_ets2_tis[1]))
 })
 TEPLO <- "byt teplo (zdroj v ETS2)"
 TEPLO_ETS1 <- "byt teplo (zdroj v ETS1)"   # od B3: ETS2 jim teplo nezdraží, ale platí ETS2 za plyn (vaření, ohřev vody)
