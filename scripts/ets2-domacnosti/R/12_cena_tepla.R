@@ -10,7 +10,7 @@
 #     (b) pásmo DD 5–15 MWh a (c) pásmo DE nad 15 MWh. Domácnosti s čerpadlem mají sazbu D56d/D57d
 #     (nízký tarif 20–22 h denně, distribuce v NT asi o 70 % levnější než v D02d) a spotřebu typicky v pásmu DD/DE.
 #     ČSÚ nečlení cenu podle distribučních sazeb, pásma spotřeby jsou nejbližší veřejný údaj.
-#   - starší plynový kotel: účinnost 85 %; výhřevnost plynu 10,6 kWh/m3
+#   - starší plynový kotel: účinnost 85 %; kondenzační 105 % (vztaženo k výhřevnosti, jako v Analýze opatření FoK); výhřevnost plynu 10,6 kWh/m3
 #   - starý kotel na uhlí: účinnost 55–65 %; hnědé uhlí tříděné 17,6 GJ/t (kostka/ořech)
 #   - dřevo: tvrdé 1 500 Kč/prm sypaný (tzb-info 4/2026), 1 300 kWh/prm sypaný, kotel 60–70 %; ETS2 se netýká
 # Výstup: output/12_cena_tepla.csv
@@ -49,6 +49,7 @@ vysl <- bind_rows(
   radek("tepelné čerpadlo, pásmo DE (nad 15 MWh), SCOP 2,5", el_pasmo("DE"), 0, 2.5),
   radek("tepelné čerpadlo, pásmo DE (nad 15 MWh), SCOP 3,0", el_pasmo("DE"), 0, 3.0),
   radek("starší plynový kotel", cena("plyn_kc_kwh"), ets_plyn_kwh, 0.85),
+  radek("kondenzační plynový kotel (105 %)", cena("plyn_kc_kwh"), ets_plyn_kwh, 1.05),
   radek("starý kotel na uhlí (65 %)", cena("hnede_kc_q") / uhli_kwh_q, ets_uhli_kwh, 0.65),
   radek("starý kotel na uhlí (55 %)", cena("hnede_kc_q") / uhli_kwh_q, ets_uhli_kwh, 0.55),
   radek("kotel na dřevo (70 %)", drevo_kc_prm / drevo_kwh_prm, 0, 0.70),

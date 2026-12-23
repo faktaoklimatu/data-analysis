@@ -306,7 +306,7 @@ print(as.data.frame(tc_ceny)); write_csv(tc_ceny, file.path(web, "tc_ceny.csv"))
 # Dům: rodinný dům třídy E (120 m², 1980) z Analýzy opatření pro dekarbonizaci domácností v ČR (Fakta o klimatu,
 # 7/2026, dataset verze 2026-07-02, list „Budovy: kontexty budov“): 25 MWh tepla ročně; po renovaci se zateplením
 # (list „Budovy: opatření kompletně“) spotřeba plynu 12 MWh × účinnost 1,05 = 12,6 MWh tepla (u uhlí 15 × 0,85 ≈ 12,75).
-# Rozpětí: TČ pásmo DE SCOP 3,0 až DD SCOP 2,5 (sazba pro TČ), uhlí kotel 65 % až 55 %; plyn jeden kotel.
+# Rozpětí: TČ pásmo DE SCOP 3,0 až DD SCOP 2,5 (sazba pro TČ), uhlí kotel 65 % až 55 %, plyn kondenzační kotel 105 % až starší 85 %.
 DUM_RD_MWH <- c("Nezateplený dům" = 25, "Po zateplení" = 12.6)
 ct <- read_csv(file.path(OUT_DIR, "12_cena_tepla.csv"), show_col_types = FALSE)
 ZDROJE <- c("Tepelné čerpadlo" = "čerpadlo, pásmo D[DE] .*SCOP (2,5|3,0)", "Plynový kotel" = "plynový", "Kotel na uhlí" = "uhlí")
