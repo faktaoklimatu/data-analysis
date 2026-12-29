@@ -69,11 +69,13 @@ ERU_KRAJ_NUTS <- c(A = "CZ010", S = "CZ020", C = "CZ031", P = "CZ032", K = "CZ04
 # z velkého zdroje (typicky ETS1, např. Havířov z Dětmarovic) a za zdroj v ETS2 se nepočítá.
 # Rok ERÚ stejně jako v 09: rok SILC (ETS2_SILC_ROK), když pro něj ERÚ data jsou, jinak rok předtím
 SILC_ROK_10 <- as.integer(Sys.getenv("ETS2_SILC_ROK", "2024"))
-ERU_ROK_10 <- if (file.exists(file.path("..", "data", "eru", paste0("eru_teplo_", SILC_ROK_10, ".csv")))) SILC_ROK_10 else SILC_ROK_10 - 1
+# Rok ERÚ: nejnovější dostupná data o cenových lokalitách (29. 12. 2026: předběžné ceny k 1. 1. 2026), přepis ETS2_ERU_ROK
+ERU_ROK_10 <- as.integer(Sys.getenv("ETS2_ERU_ROK", as.character(max(as.integer(sub("^eru_teplo_([0-9]{4})\\.csv$", "\\1", list.files(file.path("..", "data", "eru"), "^eru_teplo_[0-9]{4}\\.csv$")))))))
 cat("ERÚ rok pro teplo v ETS2:", ERU_ROK_10, "(SILC", SILC_ROK_10, ")\n")
 eru <- read_csv(file.path("..", "data", "eru", paste0("eru_teplo_", ERU_ROK_10, ".csv")), show_col_types = FALSE) |>
   filter(kraj %in% names(ERU_KRAJ_NUTS)) |>
   mutate(gj = gj_konecna(pick(everything())),   # bez dvojího započtení úrovní dodávky (02_parametry.R)
+         gj_vse = rowSums(pick(ends_with("_mnozstvi_gj")), na.rm = TRUE),   # citlivost: součet všech úrovní
          ets2 = je_ets2(pick(everything())),
          nuts = ERU_KRAJ_NUTS[kraj],
          # B5 (25. 11. 2026): spojovník bez mezer patří k názvu obce (Frýdek-Místek, Brandýs nad Labem-Stará Boleslav);
@@ -84,9 +86,21 @@ eru <- read_csv(file.path("..", "data", "eru", paste0("eru_teplo_", ERU_ROK_10, 
          klic_obec = sub(" u .*$", "", klic_obec),                        # „Meziboří u Litvínova“
          klic_obec = sub(" [ivx]+$", "", klic_obec),                      # „Přerov I“, „Sezimovo Ústí II“ (B5)
          klic_obec = sub(" a .*$", "", klic_obec),                        # „Karviná a Havířov“ -> první obec (B5)
-         klic_obec = recode(klic_obec, "vlaším" = "vlašim"))
+         klic_obec = sub(" č\\.? ?p\\..*$| č\\. .*$| [0-9].*$| din$", "", klic_obec),   # + „Loučovice č. 277“, „Opava DIN“    # „Podbořany č.p. 930, …“, „Chelčice 106“ (23. 12.)
+         klic_obec = recode(klic_obec, "vlaším" = "vlašim", "odolená voda" = "odolena voda"))
+# Ruční párování lokalit pojmenovaných po elektrárně, areálu nebo regionu (23. 12. 2026; největší nenapárované podle tepla).
+# Klíč = začátek názvu lokality, hodnota = obec v kraji lokality (KOD_ORP doplní obce níže); Tisová přímo na ORP Sokolov
+# (Březová je v Karlovarském kraji dvakrát). Počerady RCzechia nezná -> ORP Louny.
+RUCNE_OBEC <- c("Tisová - Elektrárna" = "sokolov", "Černožice nad Labem" = "černožice", "Poříčí - Trutnov" = "trutnov",
+                "Středočeský kraj (Český Brod" = "český brod", "Počerady" = "louny", "Prunéřov" = "kadaň",
+                "Tušimice" = "kadaň", "Třinecko" = "třinec", "Brumov - Bylnice" = "brumov-bylnice")
+for (k in names(RUCNE_OBEC)) eru$klic_obec[startsWith(eru$lokalita, k)] <- RUCNE_OBEC[[k]]
+# Obce se stejným názvem v jednom kraji (asi 165 názvů): lokalita jde do ORP s nejvíc byty na dálkovém teple (SLDB),
+# ne do první obce v pořadí (do 23. 12. 2026 distinct() bral první).
+czt_orp <- m |> sf::st_drop_geometry() |> transmute(KOD_ORP, czt = bj_byty * bj_czt / 100 + rd_byty * rd_czt / 100)
 obce <- sf::st_drop_geometry(RCzechia::obce_body()) |>
-  transmute(klic_obec = tolower(NAZ_OBEC), nuts = KOD_CZNUTS3, KOD_ORP) |> distinct(klic_obec, nuts, .keep_all = TRUE)
+  transmute(klic_obec = tolower(NAZ_OBEC), nuts = KOD_CZNUTS3, KOD_ORP) |>
+  left_join(czt_orp, by = "KOD_ORP") |> arrange(desc(coalesce(czt, 0))) |> distinct(klic_obec, nuts, .keep_all = TRUE) |> select(-czt)
 eru <- eru |> left_join(obce, by = c("klic_obec", "nuts"))
 # záloha pro lokality, kde plný název obec nenašel (např. „Most-Velebudice“ = část obce Most)
 nenaparovane <- is.na(eru$KOD_ORP)
@@ -97,7 +111,8 @@ print(eru |> filter(is.na(KOD_ORP)) |> arrange(desc(gj)) |> select(kraj, lokalit
 cat("ERÚ: lokality napárované na obec:", round(100 * sum(eru$gj[!is.na(eru$KOD_ORP)]) / sum(eru$gj)), "% tepla celkem,",
     round(100 * sum(eru$gj[!is.na(eru$KOD_ORP) & eru$ets2]) / sum(eru$gj[eru$ets2])), "% tepla ze zdrojů v ETS2\n")
 eru_orp <- eru |> filter(!is.na(KOD_ORP)) |> group_by(KOD_ORP) |>
-  summarise(teplo_ets2_gj = sum(gj[ets2]), teplo_gj = sum(gj), .groups = "drop") |>
+  summarise(teplo_ets2_gj = sum(gj[ets2]), teplo_gj = sum(gj),
+            podil_vse = sum(gj_vse[ets2]) / sum(gj_vse), .groups = "drop") |>
   mutate(podil_tepla_ets2 = teplo_ets2_gj / teplo_gj)
 m <- m |> left_join(eru_orp, by = "KOD_ORP") |>
   mutate(byty_czt = bj_byty * bj_czt / 100 + rd_byty * rd_czt / 100,
@@ -105,10 +120,16 @@ m <- m |> left_join(eru_orp, by = "KOD_ORP") |>
          teplo_ets2 = round(100 * byty_teplo_ets2 / (bj_byty + rd_byty), 1),
          teplo_ets2_byty = round(byty_teplo_ets2, -1),
          podil_tepla_ets2 = round(100 * podil_tepla_ets2, 1))
-cat("Odhad bytů na teple ze zdroje v ETS2 (SLDB x ERÚ):", round(sum(m$byty_teplo_ets2) / 1000), "tis.",
-    "(dashboard tepláren FoK: 380 tis.)\n")
+n_vse <- sum(m$byty_czt * coalesce(m$podil_vse, 0)) / 1000
+# kontrola po krajích (bez párování na obce): podíl tepla z ETS2 v kraji × byty na dálkovém teple v kraji
+kr <- eru |> group_by(nuts) |> summarise(p = sum(gj[ets2]) / sum(gj), p_vse = sum(gj_vse[ets2]) / sum(gj_vse), .groups = "drop")
+mk <- m |> sf::st_drop_geometry() |> group_by(nuts = KOD_CZNUTS3) |> summarise(czt = sum(byty_czt), .groups = "drop") |> left_join(kr, by = "nuts")
+cat("Odhad bytů na teple ze zdroje v ETS2 (SLDB x ERÚ), tis.: po ORP", round(sum(m$byty_teplo_ets2) / 1000),
+    "| po ORP, všechny úrovně dodávky", round(n_vse), "| po krajích", round(sum(mk$czt * mk$p) / 1000),
+    "| po krajích, všechny úrovně", round(sum(mk$czt * mk$p_vse) / 1000), "(dashboard tepláren FoK: 380)\n")
 # Vstup pro 09 (N_TEPLO_ETS2_TIS): jen celostátní součet (agregát, ne mikrodata); jde i do balíčku pro externí běh (x0)
-write.csv(data.frame(byty_teplo_ets2_tis = round(sum(m$byty_teplo_ets2) / 1000, 1), eru_rok = ERU_ROK_10, sldb_rok = 2021),
+write.csv(data.frame(byty_teplo_ets2_tis = round(sum(m$byty_teplo_ets2) / 1000, 1),
+                     vse_urovne_tis = round(n_vse, 1), eru_rok = ERU_ROK_10, sldb_rok = 2021),
           file.path("..", "data", "eru", "eru_teplo_byty_ets2.csv"), row.names = FALSE)
 
 m <- m |>

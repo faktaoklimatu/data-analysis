@@ -115,7 +115,8 @@ if (!nzchar(SILC_DIR)) {
 SILC_DIR <- path.expand(SILC_DIR)   # složka se ZIPy/CSV SILC (dnes "MF_SILC 2015-2024")
 ERU_DIR  <- file.path("..", "data", "eru")      # CSV z PDF ERÚ (eru_teplo_<rok>.csv), převod skriptem eru_pdf_na_csv.py
 # rok ERÚ pro rozložení tepla ze zdrojů v ETS2 po krajích: rok SILC, jinak předchozí (strukturu zdrojů, ne ceny)
-ERU_ROK_TEPLO <- if (file.exists(file.path(ERU_DIR, paste0("eru_teplo_", SILC_ROK, ".csv")))) SILC_ROK else SILC_ROK - 1
+# Rok ERÚ: nejnovější dostupná data o cenových lokalitách (29. 12. 2026: předběžné ceny k 1. 1. 2026), přepis ETS2_ERU_ROK
+ERU_ROK_TEPLO <- as.integer(Sys.getenv("ETS2_ERU_ROK", as.character(max(as.integer(sub("^eru_teplo_([0-9]{4})\\.csv$", "\\1", list.files(ERU_DIR, "^eru_teplo_[0-9]{4}\\.csv$")))))))
 B_BOOT   <- 500
 # Byty na dálkovém teple ze zdroje v ETS2 (22. 12. 2026): odhad z ERÚ × SLDB, ne z dashboardu tepláren.
 # 10_mapa_orp.R: byty na dálkovém teple v SO ORP (SLDB 2021) × podíl tepla z lokalit ERÚ v ETS2 v SO ORP
